@@ -153,14 +153,51 @@ const spreads=codes=>codes.length>0&&codes.every(k=>k==='J11.1'||ICD.get(k)?.cat
 const lightsOf=map=>{const c=document.createElement('canvas');c.width=2048;c.height=1024;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(map.image,0,0,2048,1024);const d=g.getImageData(0,0,2048,1024),x=d.data;
   for(let i=0;i<x.length;i+=4){const k=Math.max(0,Math.min(1,(x[i]-x[i+2]*.75+4)/26));x[i]=255*k;x[i+1]=205*k;x[i+2]=130*k}
   g.putImageData(d,0,0);const t=map.clone();t.source=new map.source.constructor(c);t.needsUpdate=true;return t};
-// by day the satellite picture is dimmed and slightly desaturated, so that the data leads
-const quiet=m=>{if(!m.userData.quiet){const u=m.userData.quiet={value:0};m.onBeforeCompile=s=>{s.uniforms.uFull=u;s.fragmentShader='uniform float uFull;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-  diffuseColor.rgb=mix(mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.62)*.74,diffuseColor.rgb,uFull);`)};m.customProgramCacheKey=()=>'quiet';m.needsUpdate=true}return m.userData.quiet};
+/* ---------- satellite tiles ----------
+   From space the globe wears one picture. Closer than TILES_ON it streams sharper and sharper map tiles. The picture stays just
+   underneath, so there is never a black hole while tiles load, when a provider is down, or offline. */
+const ESRI_KEY='';  // optional: ArcGIS Location Platform key, then the same imagery comes from Esri's signed-in service
+const CARTO_KEY=''; // optional: free key from carto.com/basemaps/apikey, then night uses CARTO's Dark Matter map without labels
+const esri=(x,y,l)=>ESRI_KEY?`https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}?token=${ESRI_KEY}`:`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}`;
+const carto=(x,y,l)=>`https://basemaps.cartocdn.com/rastertiles/dark_nolabels/${l}/${x}/${y}@2x.png?key=${CARTO_KEY}`;
+const DAY={url:esri,px:256,look:0},NIGHT=CARTO_KEY?{url:carto,px:512,look:2}:{url:esri,px:256,look:1}; // without a CARTO key, night is the same sharp imagery, darkened: no labels either way
+const TILES_ON=1.45,TILES_OFF=1.6,MAX_LEVEL=13,MAX_TILES=innerWidth<800?220:440;
+const LOOK={uLook:{value:0},uNear:{value:0},uLights:{value:null},uGlow:{value:1}}; // shared by the picture and every tile
+// by day the imagery is slightly muted so that the data leads, less so up close; by night it is dark, with the city lights laid over it
+const dress=(m,tile)=>{if(m.userData.dressed)return;m.userData.dressed=true;m.onBeforeCompile=s=>{Object.assign(s.uniforms,LOOK);
+  if(tile)s.vertexShader='varying vec3 vAt;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vAt=position;');
+  s.fragmentShader=(tile?'varying vec3 vAt;\n':'')+'uniform float uLook,uNear,uGlow;uniform sampler2D uLights;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  {float g=dot(diffuseColor.rgb,vec3(.3,.59,.11));vec3 day=mix(vec3(g),diffuseColor.rgb,mix(.62,.86,uNear))*mix(.74,.95,uNear);
+  ${tile?'vec3 dark=vec3(.62,.72,.92)*pow(g,1.2)*mix(.34,.3,uNear);float sea=smoothstep(.01,.07,diffuseColor.b-diffuseColor.r)*(1.-.45*uNear);day*=mix(vec3(1.),vec3(.5,.3,.42),sea);diffuseColor.rgb=uLook<.5?day:uLook<1.5?dark:diffuseColor.rgb;':'if(uLook<.5)diffuseColor.rgb=day;'}}`);
+  if(tile)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  if(uLook>.5){vec3 n=normalize(vAt);vec2 at=vec2(fract(.75-atan(n.z,n.x)/6.2831853),asin(n.y)/3.14159265+.5);totalEmissiveRadiance+=textureLod(uLights,at,0.).rgb*mix(1.,min(1.,dot(diffuseColor.rgb,vec3(5.))),uNear)*uGlow;}`)};
+  m.customProgramCacheKey=()=>'look'+(tile?1:0);m.needsUpdate=true};
+// how many tile pixels the screen can show decides the tile level, so Retina screens get one level more
+const sharpness=E=>{if(E.tiles)E.tiles.thresholds.forEach((_,i,a)=>{a[i]=.0158*(E.el.clientHeight||700)*Math.min(devicePixelRatio||1,2)*256/(E.night?NIGHT:DAY).px/2**i})};
+function findTiles(E){
+  let t=null,ball=null;E.g.scene().traverse(o=>{if(o.thresholds&&o.updatePov)t=o;if(o.isMesh&&o.parent?.__globeObjType==='globe'&&o.material===E.g.globeMaterial()&&!o.under)ball=o});
+  if(!t||!ball?.geometry?.getAttribute?.('position'))return;E.tiles=t;sharpness(E);
+  const under=new ball.constructor(ball.geometry,ball.material);under.under=true;under.rotation.copy(ball.rotation);under.scale.setScalar(.997);under.raycast=()=>{};ball.parent.add(under);
+  const add=t.add,look=t.updatePov,most=E.g.renderer().capabilities.getMaxAnisotropy();let eye=null,last=0,later=0;
+  t.add=o=>{if(o.material?.map){dress(o.material,true);o.material.map.anisotropy=Math.min(8,most)}o.raycast=()=>{};return add.call(t,o)};
+  // tiles are chosen from a camera that sees no farther than the horizon, so the far side of the Earth is never downloaded, and at most 8 times a second
+  const now=cam=>{last=performance.now();eye??=cam.clone();eye.position.copy(cam.position);eye.quaternion.copy(cam.quaternion);eye.fov=cam.fov*1.15;eye.aspect=cam.aspect;eye.near=cam.near;const d=cam.position.length();eye.far=Math.sqrt(Math.max(1,d*d-1e4))*1.05;eye.updateProjectionMatrix();look.call(t,eye)};
+  t.updatePov=cam=>{if(!cam?.isCamera)return;clearTimeout(later);const wait=125-(performance.now()-last);wait<=0?now(cam):later=setTimeout(()=>now(cam),wait)};
+  E.trim=()=>{if(t.children.length>MAX_TILES){E.g.globeTileEngineClearCache();now(E.g.camera())}}; // phones have little memory; what is in view comes straight back from the browser's cache
+}
+// called whenever the camera height or day and night change
+function tile(E,alt){
+  if(!E.tiles)findTiles(E);if(!E.tiles)return;
+  const near=Math.max(0,Math.min(1,(1.2-alt)/1));LOOK.uNear.value=near;LOOK.uGlow.value=1.3-.75*near;
+  const on=navigator.onLine!==false&&alt<(E.on?TILES_OFF:TILES_ON),want=on?(E.night?NIGHT:DAY):null,look=E.night?1:0;if(E.on===on&&E.look===look)return;
+  if(E.look!==look)E.g.globeTileEngineClearCache();E.on=on;E.look=look;sharpness(E);
+  E.g.globeTileEngineMaxLevel(MAX_LEVEL).globeTileEngineUrl(want?(x,y,l)=>want.url(x,y,l):null);E.onTiles?.(on)}
 function setSkin(E,night){
   if(E.night===night)return;E.night=night;clearInterval(E.wait);const s=SKINS[night?'night':'day'],m=E.g.globeMaterial();
   const glow=map=>{m.emissiveMap=map;m.emissive.set(map?'#ffffff':'#000000');m.emissiveIntensity=map?1.5:1;m.needsUpdate=true};
-  quiet(m).value=night?1:0;glow(null);E.g.globeImageUrl(s.img).atmosphereColor(s.air).atmosphereAltitude(s.glow);
-  if(night)E.wait=setInterval(()=>{if(m.map?.image?.src?.endsWith('earth-night.jpg')){clearInterval(E.wait);try{glow(E.lights??=lightsOf(m.map))}catch{}}},80); // only the lights glow, not the land
+  dress(m,false);LOOK.uLook.value=(night?NIGHT:DAY).look;glow(null);E.g.globeImageUrl(s.img).atmosphereColor(s.air).atmosphereAltitude(s.glow);
+  if(night)E.wait=setInterval(()=>{if(m.map?.image?.src?.endsWith('earth-night.jpg')){clearInterval(E.wait);try{glow(E.lights??=lightsOf(m.map));LOOK.uLights.value=E.lights}catch{}}},80); // only the lights glow, not the land
+  tile(E,E.g.pointOfView().altitude);
 }
 
 /* ---------- 3D heatmap ----------
@@ -190,12 +227,15 @@ const shine=(m,k)=>{const f=m.onBeforeCompile;m.onBeforeCompile=(s,r)=>{f?.call(
    Building the mesh again takes 20 times longer, which would show as a hitch on every year, filter or zoom step. */
 function restyle(E,rows){
   const o=E.cols;if(!o||!o.lit||!o.parent||o.ids.length!==rows.length||rows.some((d,i)=>o.ids[i]!==d.id||o.at[i*4]!==d.u[0]||o.at[i*4+1]!==d.u[1]))return false;
-  const pos=o.geometry.getAttribute('position'),col=o.geometry.getAttribute('color'),P=pos.array,C=col.array,n=pos.count/rows.length;
-  rows.forEach((d,i)=>{const was=o.was[i],k=d.rad/was[0],h=100*d.alt,c=d.rgb,a=polar(d.lat,d.lng);
-    for(let v=i*n;v<(i+1)*n;v++){const j=v*3,q=P[j]*a[0]+P[j+1]*a[1]+P[j+2]*a[2],up=100+((q-100)/(100*was[1])>.5?h:0);
-      for(let e=0;e<3;e++)P[j+e]=(P[j+e]-a[e]*q)*k+a[e]*up;C[v*4]=c[0];C[v*4+1]=c[1];C[v*4+2]=c[2];C[v*4+3]=c[3]}
-    was[0]=d.rad;was[1]=d.alt});
+  const pos=o.geometry.getAttribute('position'),col=o.geometry.getAttribute('color'),P=pos.array,C=col.array,T=o.shape,n=pos.count/rows.length;
+  rows.forEach((d,i)=>{const w=d.rad,h=100*d.alt,c=d.rgb,a=polar(d.lat,d.lng);
+    for(let v=i*n;v<(i+1)*n;v++){const j=v*4,up=T[j+3]?100+h:100;for(let e=0;e<3;e++)P[v*3+e]=T[j+e]*w+a[e]*up;C[j]=c[0];C[j+1]=c[1];C[j+2]=c[2];C[j+3]=c[3]}});
   pos.needsUpdate=col.needsUpdate=true;return true}
+// each corner of a freshly built mesh, as its offset from the city for a column 1 wide, and whether it is at the top
+const shapeOf=(o,D)=>{const P=o.geometry.getAttribute('position').array,n=P.length/3/D.length,T=new Float32Array(P.length/3*4);
+  D.forEach((d,i)=>{const a=polar(d.lat,d.lng),mid=Math.max(100*d.built[1],.1)/2;for(let v=i*n;v<(i+1)*n;v++){const j=v*3,q=P[j]*a[0]+P[j+1]*a[1]+P[j+2]*a[2];for(let e=0;e<3;e++)T[v*4+e]=(P[j+e]-a[e]*q)/d.built[0];T[v*4+3]=q-100>mid?1:0}});return T};
+// columns keep the same size on screen once you come closer than this, so over a city they are pins, not blocks
+const PIN_FROM=1.2,sizeAt=alt=>Math.max(.03,Math.min(1,alt/PIN_FROM));
 const polar=(lat,lng)=>{const f=(90-lat)*Math.PI/180,t=(90-lng)*Math.PI/180;return [Math.sin(f)*Math.cos(t),Math.cos(f),Math.sin(f)*Math.sin(t)]}; // globe.gl's own axes
 const part=(E,type)=>{let o=null;E.g.scene().traverse(x=>{if(x.__globeObjType===type)o=x});return o};
 function heatOn(E,points,done){
@@ -209,10 +249,11 @@ function heatOn(E,points,done){
   else if(E.heatMesh)paintHeat(E)}
 function paintHeat(E){
   const m=E.heatMesh,points=E.heatJob;if(!m||!points)return;const {widthSegments:W,heightSegments:h}=m.geometry.parameters,H=Math.floor(h),v=density(points,W,H),max=d3.max(v)||1e-15,col=m.geometry.getAttribute('color'),rad=m.geometry.getAttribute('r'),C=col.array;
-  for(let i=0;i<v.length;i++){const t=v[i]/max,c=HOTS[Math.round(t*180)],j=i*4;C[j]=c[0];C[j+1]=c[1];C[j+2]=c[2];C[j+3]=c[3];rad.array[i]=100*(1+HEATMAP.base+(HEATMAP.top-HEATMAP.base)*t)}
-  col.needsUpdate=rad.needsUpdate=true;m.visible=true;
+  for(let i=0;i<v.length;i++){const t=v[i]/max,c=HOTS[Math.round(t*180)],j=i*4;C[j]=c[0];C[j+1]=c[1];C[j+2]=c[2];C[j+3]=c[3];}
+  E.heatShare=v;E.heatMax=max;flatten(E,sizeAt(E.g.pointOfView().altitude));col.needsUpdate=true;m.visible=true;
   // height of the surface under a city, so its name and highlight sit on top of it
   E.heatAt=(lat,lng)=>rad.array[Math.round((90-lat)/180*H)*(W+1)+Math.round((((lng+90)%360+360)%360)/360*W)]/100-1;E.heatDone?.()}
+function flatten(E,size){const rad=E.heatMesh.geometry.getAttribute('r'),v=E.heatShare;if(!v)return;for(let i=0;i<v.length;i++)rad.array[i]=100*(1+(HEATMAP.base+(HEATMAP.top-HEATMAP.base)*v[i]/E.heatMax)*size);rad.needsUpdate=true;E.heatMesh.material.opacity=Math.min(1,.42+.7*size)}
 const heatOff=E=>{E.heatJob=null;E.heatAt=null;if(E.heatMesh)E.heatMesh.visible=false};
 
 let EARTH=null; // null = not tried yet, false = WebGL or globe.gl unavailable (the 2D globe is used instead)
@@ -233,6 +274,7 @@ function earth(){
       .arcStartLat('aLat').arcStartLng('aLng').arcEndLat('bLat').arcEndLng('bLng').arcColor('color').arcStroke(.45).arcAltitudeAutoScale(.35).arcDashLength(.4).arcDashGap(.25).arcDashInitialGap('gap').arcDashAnimateTime(still?0:2400).arcsTransitionDuration(still?0:500)
       .onZoom(({altitude})=>EARTH&&EARTH.onAlt?.(altitude));
     g.globeMaterial().bumpScale=8;
+    g.renderer().setPixelRatio(Math.min(window.devicePixelRatio||1,2));
     const c=g.controls();c.enablePan=false;c.enableDamping=true;c.dampingFactor=.12;c.autoRotateSpeed=.8;
     worldReady.then(()=>WORLD&&g.pathsData(WORLD.borders.coordinates).polygonsData(WORLD.countries.filter(f=>f.properties.name!=='Antarctica').map(f=>({geometry:f.geometry,country:ATLAS[f.properties.name]||f.properties.name}))));
     EARTH={el,g,c,data:new Map()};setSkin(EARTH,false);
@@ -245,12 +287,12 @@ const unit=(lat,lng)=>{const a=lat*Math.PI/180,o=lng*Math.PI/180,c=Math.cos(a);r
 const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(w*.92,h*.88)/h;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
 
 // which names show at which camera height: megacities from afar, then smaller cities as you come closer
-const labelMin=alt=>alt>1.35?5e6:alt>.75?1.2e6:alt>.45?5e5:0;
+const labelMin=alt=>alt>1.35?5e6:alt>.75?1.2e6:alt>.4?6e5:alt>.2?2.5e5:0;
 let LASTCMD=null; // the last story instruction the globe carried out
 
 function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,cmd,onReady,note}){
   const cv=useRef(),host=useRef(),st=useRef({rot:[-20,-18],k:1,pan:0,hover:null,grow:new Map(),pts:[],goal:null,step:1}).current;
-  const flatMap=map==='flat',[spin,setSpin]=useState(!still),[tip,setTip]=useState(null);
+  const flatMap=map==='flat',[tiled,setTiled]=useState(false),[spin,setSpin]=useState(!still),[tip,setTip]=useState(null);
   const E=useMemo(earth,[]),is3d=!flatMap&&!!E,heat=is3d&&map==='heat',pool=all||cities;
   const infectious=spreads(codes),[night,setNight]=useState(()=>!!E&&E.night),[arcs,setArcs]=useState(infectious);
   if(st.flat!==flatMap){if(st.flat!=null){st.fly=null;st.pts=[];st.k=1;st.pan=0;st.rot=flatMap?[-11,-18]:[-20,-18]}st.flat=flatMap}
@@ -296,25 +338,30 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
   const kNow=()=>{const el=cv.current;return el?fitAlt(el.clientWidth,el.clientHeight)/E.g.pointOfView().altitude:1};
   // rebuilt only when the figures, the filter or the zoom step change, never while the globe just turns or the pointer moves
   const beacons=useCallback(()=>{
-    const {cities,codes,metric,scale,focus,heat}=p.current,size=st.step**-.72;
+    const {cities,codes,metric,scale,focus,heat}=p.current,size=st.size=sizeAt(E.g.pointOfView().altitude);
     const rows=cities.map(c=>{const v=val(c,codes,metric),t=scale.t(v),pr=focus?.has(c.id);let d=E.data.get(c.id);if(!d)E.data.set(c.id,d={id:c.id});
       if(d.lat!==c.lat||d.lng!==c.lng)d.u=unit(c.lat,c.lng);
       const col=d3.color(HEAT(Math.round(t*20)/20));if(focus&&!pr)col.opacity=.3;
-      const o=d3.rgb(col);return Object.assign(d,{rgb:[linear(o.r/255),linear(o.g/255),linear(o.b/255),col.opacity],c,lat:c.lat,lng:c.lng,t,weight:v,color:col.formatRgb(),alt:(.012+.105*t*t+.02*t)*size,rad:(.15+t*.22)*size})});
+      const o=d3.rgb(col);return Object.assign(d,{rgb:[linear(o.r/255),linear(o.g/255),linear(o.b/255),col.opacity],c,lat:c.lat,lng:c.lng,t,weight:v,color:col.formatRgb(),tall:.012+.105*t*t+.02*t,wide:.15+t*.22,alt:(.012+.105*t*t+.02*t)*size,rad:(.15+t*.22)*size})});
     st.rows=rows;st.min=labelMin(E.g.pointOfView().altitude);
     if(heat){if(E.columns!==0){E.g.pointsData([]);E.columns=0}heatOn(E,rows,()=>{st.dirty=true;kick()})}
     else{heatOff(E);if(!E.columns||!restyle(E,rows)){E.columns=rows.length;E.cols=null;for(const d of rows)d.built=[d.rad,d.alt];E.g.pointsData([...rows])}}
     st.dirty=true;
   },[]);
-  const rings=()=>{const {cities,sel,heat}=p.current,s=cities.find(c=>c.id===sel),size=st.step**-.72;E.g.ringAltitude(heat&&s&&E.heatAt?E.heatAt(s.lat,s.lng)+.002:.004).ringsData(s&&!still?[{lat:s.lat,lng:s.lng,max:5.5*size,speed:3.2*size}]:[]);st.dirty=true};
+  const rings=()=>{const {cities,sel,heat}=p.current,s=cities.find(c=>c.id===sel),size=st.ring=sizeAt(E.g.pointOfView().altitude);E.g.ringAltitude(heat&&s&&E.heatAt?E.heatAt(s.lat,s.lng)+.002:size<.6?.001:.004).ringsData(s&&!still?[{lat:s.lat,lng:s.lng,max:5.5*size,speed:3.2*size}]:[]);st.dirty=true};
+  // follow the camera height: columns, heat relief and the selection ring shrink smoothly on the way down
+  const resize=alt=>{const size=sizeAt(alt),off=x=>Math.abs(size/x-1)>.03;
+    if(st.rows&&off(st.size)){const was=st.size;for(const d of st.rows){d.alt=d.tall*size;d.rad=d.wide*size}st.size=size;
+      if(p.current.heat){if(E.heatMesh)flatten(E,size)}else if(E.columns&&!restyle(E,st.rows)){st.size=was;for(const d of st.rows){d.alt=d.tall*was;d.rad=d.wide*was}}st.dirty=true}
+    if(st.ring&&Math.abs(size/st.ring-1)>.25)rings()};
   // the merged columns get their glow, and everything except the globe itself stops answering the pointer
-  const tidy=()=>E.g.scene().traverse(o=>{if(o.__globeObjType==='points'&&o.material&&!o.lit){o.lit=true;shine(o.material,'.22');const D=o.__data||[];E.cols=o;o.ids=D.map(d=>d.id);o.at=D.flatMap(d=>[d.u[0],d.u[1],0,0]);o.was=D.map(d=>[d.built[0],d.built[1]])}
+  const tidy=()=>E.g.scene().traverse(o=>{if(o.__globeObjType==='path')E.lines=o.parent;if(o.__globeObjType==='points'&&o.material&&!o.lit){o.lit=true;shine(o.material,'.22');const D=o.__data||[];E.cols=o;o.ids=D.map(d=>d.id);o.at=D.flatMap(d=>[d.u[0],d.u[1],0,0]);if(D.length)o.shape=shapeOf(o,D)}
     if(o.isMesh||o.isLine||o.isLineSegments||o.isPoints)if(!o.mute&&o.__globeObjType!=='globe'&&o.parent?.__globeObjType!=='globe'){o.mute=true;o.raycast=()=>{}}});
   const top3=d=>p.current.heat?(E.heatAt?E.heatAt(d.lat,d.lng)+.003:.03):d.alt;
   const draw3d=()=>{
     const {g:G}=E,pov=G.pointOfView(),el=cv.current,w=el.clientWidth,h=el.clientHeight,k=kNow(),sig=[pov.lat.toFixed(3),pov.lng.toFixed(3),pov.altitude.toFixed(4),w,h].join();
-    const step=k<1.7?1:k<3.2?2.2:k<6?4:7.5;if(step!==st.step){st.step=step;if(!p.current.heat)beacons();rings()}
-    if(!(st.tick=((st.tick||0)+1)%12)||st.dirty)tidy();
+    resize(pov.altitude);if(E.on===undefined||(E.on&&navigator.onLine===false))tile(E,pov.altitude);if(E.lines)E.lines.visible=pov.altitude>.45; // the simple border lines are too coarse for a close view
+    if(!(st.tick=((st.tick||0)+1)%12)||st.dirty){tidy();E.trim?.()}
     if(sig===st.sig&&!st.dirty&&!st.grow.size)return;st.sig=sig;st.dirty=performance.now()<(st.settle||0);
     const x=context();if(!x)return;const {g}=x,{focus,sel,heat}=p.current,u=unit(pov.lat,pov.lng),edge=Math.cos(Math.acos(1/(1+pov.altitude))-.02),min=st.min,pts=[];
     const zf=Math.max(.6,Math.min(1.25,.6+(k-1)*.17))*(w<520?.88:1);
@@ -351,7 +398,7 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
       if(busy||st.fly||(P.spin&&!P.flatMap))st.raf=requestAnimationFrame(loop)};st.raf=requestAnimationFrame(loop)},[]);
 
   /* ----- moving the view: the same calls drive the 3D camera or the 2D projection ----- */
-  const clampK=k=>Math.max(.8,Math.min(12,k));
+  const LOWEST=.06,clampK=k=>Math.max(.8,Math.min(p.current.is3d?(st.box||1.6)/LOWEST:12,k));
   const goal=()=>st.goal&&performance.now()<st.goal.end?st.goal:{...E.g.pointOfView(),k:kNow()};
   const aim=(o,ms)=>{const el=cv.current,g={...goal(),...o};g.k=clampK(g.k);g.lat=Math.max(-85,Math.min(85,g.lat));g.lng=((g.lng+540)%360+360)%360-180;const t=still?0:ms;g.end=performance.now()+t;st.goal=g;E.g.pointOfView({lat:g.lat,lng:g.lng,altitude:fitAlt(el.clientWidth,el.clientHeight)/g.k},t);kick()};
   const level=()=>p.current.is3d?goal().k:st.k;
@@ -361,8 +408,8 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
   const zoom=f=>{setTip(null);if(p.current.is3d)return aim({k:goal().k*f},250);st.fly=null;st.k=clampK(st.k*f);kick()};
 
   // attach the shared 3D Earth while the globe is showing, and rest it otherwise
-  useLayoutEffect(()=>{if(!is3d)return;const box=host.current,fit=()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h||st.box&&w===st.bw&&h===st.bh)return;st.bw=w;st.bh=h;const k=st.box?st.box/E.g.pointOfView().altitude:1,a=fitAlt(w,h);st.box=a;E.g.width(w).height(h);E.c.minDistance=100*(1+a/12);E.c.maxDistance=100*(1+a/.8);E.g.pointOfView({altitude:a/clampK(k)},0);kick()};
-    st.box=0;st.sig='';st.goal=null;st.step=1;box.append(E.el);E.g.resumeAnimation();E.g.pointOfView({lat:18,lng:20,altitude:2},0);fit();
+  useLayoutEffect(()=>{if(!is3d)return;const box=host.current,fit=()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h||st.box&&w===st.bw&&h===st.bh)return;st.bw=w;st.bh=h;const k=st.box?st.box/E.g.pointOfView().altitude:1,a=fitAlt(w,h);st.box=a;E.g.width(w).height(h);E.g.renderer().setPixelRatio(Math.min(window.devicePixelRatio||1,2));sharpness(E);E.c.minDistance=104;E.c.maxDistance=100*(1+a/.8);E.g.pointOfView({altitude:a/clampK(k)},0);kick()};
+    st.box=0;st.sig='';st.goal=null;box.append(E.el);E.g.resumeAnimation();E.g.pointOfView({lat:18,lng:20,altitude:2},0);fit();
     const ro=new ResizeObserver(fit);ro.observe(box);
     return()=>{ro.disconnect();E.c.autoRotate=false;E.g.ringsData([]).pauseAnimation();E.el.remove()}},[is3d]);
   useEffect(()=>{if(is3d){st.settle=performance.now()+150;beacons()}},[is3d,heat,cities,codes,metric,scale,focus]);
@@ -379,18 +426,18 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
     // rate: population-weighted average of the country's cities; total cases: its average city
     const m=new Map();for(const c of pool){const o=m.get(c.country)||[0,0,0,0],v=val(c,codes,metric);m.set(c.country,[o[0]+v*c.population,o[1]+c.population,o[2]+v,o[3]+1])}
     st.rates=new Map([...m].map(([k,[a,b,s,n]])=>[k,metric==='rate'?a/b:s/n]));shade();
-    E.onAlt=alt=>{const m=labelMin(alt);if(m!==st.min){st.min=m;st.dirty=true}if(heat)return;if(Math.round(Math.max(0,Math.min(1,(alt-NEAR)/(MACRO-NEAR)))*12)/12!==st.fade)shade()};return()=>{E.onAlt=null}},[is3d,heat,night,pool,codes,metric,scale]);
+    E.onAlt=alt=>{tile(E,alt);const m=labelMin(alt);if(m!==st.min){st.min=m;st.dirty=true}if(heat)return;if(Math.round(Math.max(0,Math.min(1,(alt-NEAR)/(MACRO-NEAR)))*12)/12!==st.fade)shade()};return()=>{E.onAlt=null}},[is3d,heat,night,pool,codes,metric,scale]);
   useEffect(()=>{if(!is3d||!arcs)return;const hub=HUBS.map(n=>pool.find(c=>c.name===n)),near=new Set(cities.map(c=>c.id)),col=c=>tint(scale.color(val(c,codes,metric)),.75);
     E.g.arcsData(ROUTES.map(([i,j],n)=>[hub[i],hub[j],n]).filter(([a,b])=>a&&b&&(near.has(a.id)||near.has(b.id))).map(([a,b,n])=>({aLat:a.lat,aLng:a.lng,bLat:b.lat,bLng:b.lng,gap:(n*.37)%1,color:[col(a),col(b)]})));
     return()=>{E.g.arcsData([])}},[is3d,arcs,pool,cities,codes,metric,scale]);
-  useEffect(()=>{onReady(!!E)},[]);
+  useEffect(()=>{onReady(!!E);if(!E)return;setTiled(!!E.on);E.onTiles=setTiled;return()=>{E.onTiles=null}},[]);
   useEffect(()=>{leave()},[map]); // between pins and heat the camera stays where it is
   useEffect(()=>{kick()});
   useEffect(()=>{worldReady.then(kick);document.fonts?.ready.then(kick);const el=cv.current,ro=new ResizeObserver(()=>{draw();kick()});ro.observe(el);const wheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015))};el.addEventListener('wheel',wheel,{passive:false});return()=>{ro.disconnect();el.removeEventListener('wheel',wheel);cancelAnimationFrame(st.raf);st.raf=0}},[]);
   const first=useRef(true);
   useEffect(()=>{if(first.current){first.current=false;if(region==='All')return}const c=CENTER[region];if(region!=='All')setSpin(false);fly(c[0],flatMap&&region==='All'?0:c[1],region==='All'?1:flatMap?2.2:region==='Europe'?2.6:1.6)},[region]);
-  useEffect(()=>{setTip(null);if(!sel)return;setSpin(false);const c=p.current.cities.find(c=>c.id===sel);if(c)fly(c.lng,c.lat,Math.max(level(),2))},[sel]);
-  const only=focus&&focus.size===1?[...focus][0]:null;useEffect(()=>{const c=only&&p.current.cities.find(c=>c.id===only);if(c){setSpin(false);fly(c.lng,c.lat,Math.max(level(),2))}},[only]);
+  useEffect(()=>{setTip(null);if(!sel)return;setSpin(false);const c=p.current.cities.find(c=>c.id===sel);if(c)fly(c.lng,c.lat,Math.max(level(),p.current.is3d?Math.max(2,st.box/.75):2))},[sel]);
+  const only=focus&&focus.size===1?[...focus][0]:null;useEffect(()=>{const c=only&&p.current.cities.find(c=>c.id===only);if(c){setSpin(false);fly(c.lng,c.lat,Math.max(level(),p.current.is3d?Math.max(2,st.box/.75):2))}},[only]);
 
   // a story asks for a place, a look and arcs
   useEffect(()=>{if(!cmd||cmd===LASTCMD)return;LASTCMD=cmd;setSpin(!!cmd.spin&&!still);if(cmd.arcs!=null)setArcs(cmd.arcs);fly(cmd.at[0],flatMap?0:cmd.at[1],cmd.k||1)},[cmd]);
@@ -433,6 +480,7 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
     ${tc&&html`<div class="tip num" key=${tc.id} style=${{left:tip.x,top:tip.y}}><div class="row"><h3>${tc.name}</h3></div><span class="mute">${tc.country}</span>
       <div class="row"><span class="mute">Population</span><b>${short(tc.population)}</b></div><div class="row"><span class="mute">Air (PM2.5)</span><${Air} v=${tc.pm25} note/></div><div class="row"><span class="mute">Rate per 100k</span><b>${int(sum(tc,codes))}</b></div>${metric==='total'&&html`<div class="row"><span class="mute">Estimated cases</span><b>${short(val(tc,codes,'total'))}</b></div>`}
       ${top&&html`<hr/><div class="lab">Top condition</div><b>${top.condition_name}</b><div class="row"><${Code} c=${top.icd10_code}/><span>${int(top.rate_per_100k)} per 100k</span></div>`}</div>`}</div>
+    ${is3d&&tiled&&html`<p class="credit">${night&&CARTO_KEY?html`© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, © <a href="https://carto.com/attribution/" target="_blank" rel="noopener">CARTO</a>`:html`<a href="https://www.esri.com" target="_blank" rel="noopener">Powered by Esri</a>. Sources: Esri, Vantor, Earthstar Geographics, and the GIS User Community`}</p>`}
     <div class="tools"><div class="stack">${tool('plus','Zoom in',()=>zoom(1.4))}${tool('minus','Zoom out',()=>zoom(1/1.4))}${tool('reset','Reset view',()=>{const c=CENTER[region];fly(c[0],flatMap?0:c[1],1)})}</div>
       ${!flatMap&&html`<div class="stack">${tool(spin?'pause':'play',spin?'Stop rotation':'Start rotation',()=>setSpin(!spin))}${is3d&&tool(night?'sun':'moon',night?'Switch to day':'Switch to night',()=>setNight(!night),night)}${is3d&&tool('route','Flight / Spread Arcs',()=>setArcs(!arcs),arcs)}</div>`}</div>
     <div class="legend"><b>${label}</b><span class="lab">${metric==='rate'?'Rate per 100,000':'Total cases'}</span><i style=${heat?{background:HOTBAR}:null}/><div>${heat?html`<span>Lower</span><span>Higher</span>`:html`<span>${show(scale.a,metric)}</span><span>${show(scale.mid,metric)}</span><span>${show(scale.b,metric)}</span>`}</div>
