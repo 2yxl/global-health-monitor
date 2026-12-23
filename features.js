@@ -20,16 +20,21 @@ const project=(cities,sim)=>{const f=factors(sim);if(!Object.keys(f).length)retu
   return cities.map(c=>{const p=hydrate(c,c.conditions.map(x=>f[x.icd10_code]?{...record(x.icd10_code,+(x.rate_per_100k*f[x.icd10_code]).toFixed(1),c.population,x.daily_change_pct,'What-if projection of: '+x.source)}:x));p.orig=c;if(sim.air>0)p.pm25=+(c.pm25*(1-sim.air/100)).toFixed(1);return p})};
 const prevented=(cities,sim,codes)=>{const f=factors(sim);let t=0;for(const c of cities)for(const k of codes)if(f[k]&&c.by[k])t+=c.by[k].rate_per_100k*(1-f[k])*c.population/1e5;return t};
 
-function Simulator({sim,setSim,on,setOn,saved,byLever,label,count,close}){
+function Simulator({sim,setSim,on,setOn,saved,byLever,label,count}){
   const any=LEVERS.some(l=>sim[l.id]>0);
-  return html`<section class="card box simbox" id="sim-panel" aria-label="Public Health Intervention Simulator"><header><div><h2>Public Health Intervention Simulator</h2><p class="mute small">Move a slider to see the globe, charts and rankings respond. Applies to every city.</p></div>
-      <div class="seg" role="group" aria-label="Data shown"><button aria-pressed=${!on} onClick=${()=>setOn(false)}>Baseline Data</button><button aria-pressed=${on} disabled=${!any} onClick=${()=>setOn(true)}>Simulated Projection</button></div>
-      <button class="btn" disabled=${!any} onClick=${()=>{setSim(ZERO);setOn(false)}}><${Icon} n="reset"/>Reset Simulation</button><button class="icon" aria-label="Close simulator" onClick=${close}><${Icon} n="x"/></button></header>
-    <div class="simgrid"><div class="levers">${LEVERS.map(l=>html`<div class="lever" key=${l.id} style=${{'--c':CAT[l.cat].color,'--p':sim[l.id]+'%'}}><label for=${'sim-'+l.id}><b>${l.name}</b><output class="num">${sim[l.id]}%</output></label>
+  return html`<div class="seg fill" role="group" aria-label="Data shown"><button aria-pressed=${!on} onClick=${()=>setOn(false)}>Baseline Data</button><button aria-pressed=${on} disabled=${!any} onClick=${()=>setOn(true)}>Simulated Projection</button></div>
+    <div class="gain" aria-live="polite"><span>Projected Cases Prevented</span><b class="num">${short(saved)}</b><p class="small">${label}, ${int(count)} ${count===1?'city':'cities'} in view</p>${any&&html`<ul class="num">${LEVERS.filter(l=>sim[l.id]>0).map(l=>html`<li key=${l.id}><i class="sw" style=${{background:CAT[l.cat].color}}/>${l.cat==='Infectious'?'Vaccination & sanitation':l.cat}<b>${short(byLever[l.id])}</b></li>`)}</ul>`}</div>
+    <div class="levers">${LEVERS.map(l=>html`<div class="lever" key=${l.id} style=${{'--c':CAT[l.cat].color,'--p':sim[l.id]+'%'}}><label for=${'sim-'+l.id}><b>${l.name}</b><output class="num">${sim[l.id]}%</output></label>
         <input type="range" id=${'sim-'+l.id} min="0" max="100" step="5" value=${sim[l.id]} aria-valuetext="${sim[l.id]} percent" onInput=${e=>{setSim({...sim,[l.id]:+e.target.value});setOn(true)}} onChange=${()=>{}}/>
         <div class="meta num"><span>${l.hint}</span>${Object.entries(l.cuts).map(([k,c])=>html`<span key=${k}><${Code} c=${k} bare/> ${sim[l.id]?'−'+(sim[l.id]*c).toFixed(1).replace('.0','')+'%':'no change'}</span>`)}</div></div>`)}</div>
-      <div class="gain" aria-live="polite"><span>Projected Cases Prevented</span><b class="num">${short(saved)}</b><p class="small">${label}, ${int(count)} ${count===1?'city':'cities'} in view</p><ul class="num">${LEVERS.map(l=>html`<li key=${l.id}><i class="sw" style=${{background:CAT[l.cat].color}}/>${l.cat==='Infectious'?'Vaccination & sanitation':l.cat}<b>${short(byLever[l.id])}</b></li>`)}</ul></div></div>
-    <details class="small mute"><summary>How the projection works</summary><p>Each rate falls in a straight line with its slider. At 100%, the assumed falls are COPD 40%, asthma 25%, coronary disease 35%, hypertension 30%, type 2 diabetes 30%, influenza 45% and gastroenteritis 50%. These are round teaching assumptions, not results from a study, and they ignore timing, cost and overlap between programs.</p></details></section>`;
+    <button class="btn" disabled=${!any} onClick=${()=>{setSim(ZERO);setOn(false)}}><${Icon} n="reset"/>Reset Simulation</button>
+    <details class="small mute"><summary>How the projection works</summary><p>Each rate falls in a straight line with its slider. At 100%, the assumed falls are COPD 40%, asthma 25%, coronary disease 35%, hypertension 30%, type 2 diabetes 30%, influenza 45% and gastroenteritis 50%. These are round teaching assumptions, not results from a study, and they ignore timing, cost and overlap between programs.</p></details>`;
+}
+
+/* ---------- slide-over drawer for the Tools menu ---------- */
+function Slide({id,side='right',wide,scrim,title,about,close,children}){
+  const ref=useRef();useEffect(()=>{ref.current.focus({preventScroll:true});return()=>document.getElementById('tools-btn')?.focus({preventScroll:true})},[]);
+  return html`${scrim&&html`<div class="scrim" onClick=${close}/>`}<aside class="slide glass ${side} ${wide?'wide':''}" id=${id} ref=${ref} tabIndex="-1" role="dialog" aria-modal=${scrim?'true':undefined} aria-label=${title}><header><div><h2>${title}</h2><p class="mute small">${about}</p></div><button class="icon" aria-label="Close ${title}" title="Close (Esc)" onClick=${close}><${Icon} n="x"/></button></header><div class="body">${children}</div></aside>`;
 }
 
 /* ---------- comparator ---------- */
@@ -41,7 +46,7 @@ function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,o
   // thousands of options are built once, not on every slider move
   const names=useMemo(()=>all.map(c=>({id:c.id,t:`${c.name}, ${c.country}`})).sort((a,b)=>AZ(a.t,b.t)),[data]),opts=useMemo(()=>names.filter(c=>!pins.includes(c.id)).map(c=>html`<option key=${c.id} value=${c.id}>${c.t}</option>`),[names,pins]);
   const add=picks.length<MAX&&html`<select id="add-city" aria-label="Pin a city" value="" onChange=${e=>e.target.value&&setPins([...picks.map(c=>c.id),e.target.value])}><option value="">Pin a city</option>${opts}</select>`;
-  if(!picks.length)return html`<div class="view"><div class="card"><${Empty} title="No cities pinned yet"><p>Press Pin to Compare on any city, or choose one here.</p><div style=${{marginTop:14}}>${add}</div><//></div></div>`;
+  if(!picks.length)return html`<div class="view"><div><${Empty} title="No cities pinned yet"><p>Open a city and press Pin to Compare, or choose one here.</p><div style=${{marginTop:14}}>${add}</div><//></div></div>`;
   const narrow=codes.length<[...ICD.keys()].length&&codes.length>2;
   const axes=narrow?codes.map(k=>({name:k,full:ICD.get(k).name,cs:[k]})):CATS.map(k=>({name:k.id.replace('Neurological/','Neuro/'),full:k.id,cs:catCodes[k.id]}));
   const radar=axes.map(a=>{const m=d3.max(all,c=>sum(c.orig||c,a.cs))||1;return {name:a.name,...Object.fromEntries(picks.map(c=>[c.id,sum(c,a.cs)/m*100]))}});
@@ -50,7 +55,7 @@ function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,o
   const series=span==='years'?d3.range(FIRST,NOW+1).map(y=>({x:String(y),...Object.fromEntries(picks.map(c=>[c.id,conv(c,past(c,codes,y))]))}))
     :data.log.map((s,i)=>({x:i?new Date(s.at).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' #'+i:'Start',...Object.fromEntries(picks.map(c=>[c.id,s.r[c.id]?conv(c,d3.sum(codes,k=>s.r[c.id][k]||0)):null]))}));
   const tips=p=>html`<${Tip} ...${p} metric=${metric}/>`;
-  return html`<div class="view"><div class="compare"><h2>Compare cities</h2><span class="mute">${picks.length} of ${MAX} pinned</span>${add}<button class="btn" onClick=${()=>setPins([])}>Unpin all</button></div>
+  return html`<div class="view"><div class="compare"><span class="mute">${picks.length} of ${MAX} pinned</span>${add}<button class="btn" onClick=${()=>setPins([])}>Unpin all</button></div>
     <div class="pins" style=${{'--n':picks.length}}>${picks.map((c,i)=>{const t=topOf(c,codes),o=standout(c,S.median);return html`<article class="card pin num" key=${c.id} style=${{'--c':HUES[i]}}><button class="clr" aria-label="Unpin ${c.name}" onClick=${()=>setPins(pins.filter(x=>x!==c.id))}><${Icon} n="x"/></button><button class="nmb" onClick=${()=>onOpen(c.id)}><i class="sw" style=${{background:HUES[i]}}/>${c.name}</button><span class="mute small">${flag(c.country)} ${c.country}, ${short(c.population)} people</span><p class="big">${show(val(c,codes,metric),metric)}</p><span class="mute small">${label}, ${metric==='rate'?'per 100k':'est. cases'}</span><span><${Air} v=${c.pm25}/></span>
         ${t&&html`<div class="cx"><span class="mute small">Top condition</span><b>${t.condition_name}</b><${Code} c=${t.icd10_code} onPick=${onCode}/></div>`}${o&&html`<div class="cx"><span class="mute small">Stands out for</span><b>${o.x.condition_name}</b><${Code} c=${o.x.icd10_code} onPick=${onCode}/></div>`}</article>`})}</div>
     ${picks.length>1?html`<section class="card box"><header><div><h2>Lowest burden and highest risk by category</h2><p class="mute small">Rate per 100,000 among the pinned cities. “Highest risk” means the highest modeled rate here, not a clinical risk score.</p></div></header>
@@ -104,9 +109,10 @@ function Scatter({list,codes,label,onOpen}){
 
 /* ---------- timeline ---------- */
 function Timeline({year,setYear,playing,play}){
-  return html`<div class="line time" role="group" aria-label="Timeline"><button class="icon" id="time-play" aria-label=${playing?'Pause timeline':'Play timeline'} title=${playing?'Pause':'Play'} onClick=${play}><${Icon} n=${playing?'pause':'play'}/></button><output class="yr num" for="year">${year}</output>
-    <span class="mute small num">${FIRST}</span><input type="range" id="year" aria-label="Year" min=${FIRST} max=${NOW} step="1" value=${year} style=${{'--c':'#fdba8c','--p':(year-FIRST)/(NOW-FIRST)*100+'%'}} onInput=${e=>setYear(+e.target.value)} onChange=${()=>{}}/><span class="mute small num">${NOW}</span>
-    ${year<NOW?html`<button class="btn" onClick=${()=>setYear(NOW)}>Back to ${NOW}</button><span class="mute small">Modeled back-cast, not records</span>`:html`<span class="mute small">Drag or play to look back</span>`}</div>`}
+  return html`<div class="dock glass" role="group" aria-label="Timeline"><button class="icon play" id="time-play" aria-label=${playing?'Pause timeline':'Play timeline'} title=${playing?'Pause':'Play'} onClick=${play}><${Icon} n=${playing?'pause':'play'}/></button>
+    <div class="when"><output class="yr num" for="year">${year}</output><small>${year<NOW?'Modeled past':'Today'}</small></div>
+    <span class="end num">${FIRST}</span><input type="range" id="year" aria-label="Year" min=${FIRST} max=${NOW} step="1" value=${year} style=${{'--c':'#fdba8c','--p':(year-FIRST)/(NOW-FIRST)*100+'%'}} onInput=${e=>setYear(+e.target.value)} onChange=${()=>{}}/><span class="end num">${NOW}</span>
+    ${year<NOW&&!playing&&html`<button class="icon now" aria-label="Back to ${NOW}" title="Back to ${NOW}" onClick=${()=>setYear(NOW)}><${Icon} n="reset"/></button>`}</div>`}
 
 /* ---------- PM2.5 vs respiratory burden ---------- */
 const LUNG={both:['COPD + Asthma',['J44.9','J45.909']],copd:['COPD',['J44.9']],asthma:['Asthma',['J45.909']]};
@@ -141,16 +147,13 @@ function Chapters({list,codes,label,onCode}){
 /* ---------- saved views ---------- */
 const STARTERS=[{name:'High Cardiovascular Risk in Europe',v:{cat:'Cardiovascular',code:'',region:'Europe',metric:'rate',q:''}},{name:'Infectious burden in Africa',v:{cat:'Infectious',code:'',region:'Africa',metric:'rate',q:''}},{name:'Most type 2 diabetes cases',v:{cat:'All',code:'E11.9',region:'All',metric:'total',q:''}}];
 function Views({saved,setSaved,current,suggest,apply,resetData,isBaseline}){
-  const [open,setOpen]=useState(false),[name,setName]=useState(''),[sure,setSure]=useState(false),ref=useRef();
-  useEffect(()=>{if(!open)return;setSure(false);const f=e=>{if(!ref.current?.contains(e.target))setOpen(false)},k=e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);ref.current?.querySelector('button')?.focus()}};document.addEventListener('pointerdown',f);const el=ref.current;el.addEventListener('keydown',k);return()=>{document.removeEventListener('pointerdown',f);el.removeEventListener('keydown',k)}},[open]);
+  const [name,setName]=useState(''),[sure,setSure]=useState(false);
   const add=e=>{e.preventDefault();const n=(name.trim()||suggest).slice(0,60);setSaved([...saved.filter(s=>s.name!==n),{name:n,v:current}]);setName('')};
-  const go=s=>{apply(s.v);setOpen(false)};
-  return html`<div class="views" ref=${ref}><button class="btn" id="saved-views" aria-expanded=${open} onClick=${()=>setOpen(!open)}><${Icon} n="bookmark"/>Saved Views</button>
-    ${open&&html`<div class="pop"><p>Your views</p>${saved.length?saved.map(s=>html`<div class="sv1" key=${s.name}><button onClick=${()=>go(s)}>${s.name}</button><button class="del" aria-label="Delete ${s.name}" onClick=${()=>setSaved(saved.filter(x=>x!==s))}><${Icon} n="x"/></button></div>`):html`<p class="mute">Nothing saved yet. Set your filters, then name them below.</p>`}
-      <p>Examples</p>${STARTERS.map(s=>html`<div class="sv1" key=${s.name}><button onClick=${()=>go(s)}>${s.name}</button></div>`)}
-      <form onSubmit=${add}><label class="sr" for="view-name">Name for the current filters</label><input class="in" id="view-name" maxlength="60" value=${name} placeholder=${suggest} onChange=${e=>setName(e.target.value)}/><button class="btn main">Save</button></form>
-      ${!store.ok&&html`<p class="mute">This browser is blocking storage, so saved views last only until you close the page.</p>`}
-      <hr/>${sure?html`<div class="acts"><span class="small">Remove your data updates? Pins and views stay.</span><button class="btn" onClick=${()=>{setOpen(false);resetData()}}>Yes, reset</button><button class="btn" onClick=${()=>setSure(false)}>Keep my data</button></div>`:html`<button class="btn" disabled=${isBaseline} onClick=${()=>setSure(true)}><${Icon} n="reset"/>${isBaseline?'Using the default dataset':'Reset to Default Dataset'}</button>`}</div>`}</div>`;
+  return html`<form class="saveform" onSubmit=${add}><label for="view-name"><b>Save the current filters</b></label><div><input class="in" id="view-name" maxlength="60" value=${name} placeholder=${suggest} onChange=${e=>setName(e.target.value)}/><button class="btn main">Save</button></div></form>
+    <h3>Your views</h3>${saved.length?html`<div>${saved.map(s=>html`<div class="sv1" key=${s.name}><button onClick=${()=>apply(s.v)}>${s.name}</button><button class="del" aria-label="Delete ${s.name}" onClick=${()=>setSaved(saved.filter(x=>x!==s))}><${Icon} n="x"/></button></div>`)}</div>`:html`<p class="mute">Nothing saved yet.</p>`}
+    <h3>Examples</h3><div>${STARTERS.map(s=>html`<div class="sv1" key=${s.name}><button onClick=${()=>apply(s.v)}>${s.name}</button></div>`)}</div>
+    ${!store.ok&&html`<p class="mute">This browser is blocking storage, so saved views last only until you close the page.</p>`}
+    <hr/>${sure?html`<div class="acts"><span class="small">Remove your data updates? Pins and views stay.</span><button class="btn" onClick=${resetData}>Yes, reset</button><button class="btn" onClick=${()=>setSure(false)}>Keep my data</button></div>`:html`<button class="btn" disabled=${isBaseline} onClick=${()=>setSure(true)}><${Icon} n="reset"/>${isBaseline?'Using the default dataset':'Reset to Default Dataset'}</button>`}`;
 }
 
 /* ---------- city brief: screen, print and PDF from the same content ---------- */
@@ -197,7 +200,7 @@ function Brief({year,url,city,data,simOn,close,saveFile}){
 }
 
 /* ---------- tour ---------- */
-const STEPS=[['.stage','The map','Every marker is a city. Taller and redder means a higher rate. Drag to turn the globe, scroll to zoom, and click a city to open its details. 3D Heatmap shows the same figures as one glowing surface.'],['.find','ICD-10 search','Type a city, a condition or a code such as E11. Every view follows what you type. Press / to jump here at any time.'],['#nav-compare','The comparator','Press Pin to Compare on up to four cities, then open this tab to see them side by side. C opens and closes it.'],['#sim-toggle','The what-if simulator','Move sliders for cleaner air, prevention, screening and vaccination, and watch the projected rates change everywhere.']];
+const STEPS=[['.stage','The globe','Every marker is a city. Taller and redder means a higher rate. Drag to turn, scroll to zoom, and click a city to open it.'],['.find','Search','Type a city, a condition or a code such as E11. Everything follows what you type. Press / to jump here.'],['.stories','Stories','Not sure where to begin? One click sets up the whole view for you.'],['.dock','The timeline','Drag or press Play to see 2015 to 2026. Earlier years are modeled.'],['#tools-btn','Tools','The what-if simulator, city comparison, saved views, data updates and share links are in here.']];
 function Tour({step,setStep}){
   const [r,setR]=useState(null),btn=useRef(),s=STEPS[step];
   useEffect(()=>{if(!s)return;const el=document.querySelector(s[0]);if(!el)return;el.scrollIntoView({block:step?'center':'nearest'});const f=()=>{const b=el.getBoundingClientRect();setR({x:b.x-6,y:b.y-6,w:b.width+12,h:b.height+12})};f();const t=setInterval(f,200);btn.current?.focus({preventScroll:true});addEventListener('resize',f);addEventListener('scroll',f,true);return()=>{clearInterval(t);removeEventListener('resize',f);removeEventListener('scroll',f,true)}},[step]);
@@ -205,5 +208,5 @@ function Tour({step,setStep}){
   const y=big?Math.max(12,Math.min(innerHeight-250,r.y+r.h-250)):below?r.y+r.h+12:Math.max(12,r.y-232);
   return html`<div class="tour" role="dialog" aria-modal="true" aria-label="Guided tour"><div class="hole" style=${{left:r.x,top:r.y,width:r.w,height:r.h}}/><div class="tcard" key=${step} style=${{left:x,top:y,width:W}} onKeyDown=${e=>{if(e.key==='Tab'){const b=[...e.currentTarget.querySelectorAll('button')],i=b.indexOf(document.activeElement);e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}}}><span class="mute small">${step+1} of ${STEPS.length}</span><h3>${s[1]}</h3><p>${s[2]}</p><div class="acts"><button class="btn main" ref=${btn} onClick=${()=>setStep(step<STEPS.length-1?step+1:-1)}>${step<STEPS.length-1?'Next':'Start exploring'}</button>${step>0&&html`<button class="btn" onClick=${()=>setStep(step-1)}>Back</button>`}${step<STEPS.length-1&&html`<button class="btn" onClick=${()=>setStep(-1)}>Skip</button>`}</div></div></div>`;
 }
-return {usePages,Pager,Timeline,AirScatter,store,LEVERS,ZERO,project,prevented,Simulator,Compare,Scatter,Chapters,Views,Brief,Tour,MAX};
+return {Slide,usePages,Pager,Timeline,AirScatter,store,LEVERS,ZERO,project,prevented,Simulator,Compare,Scatter,Chapters,Views,Brief,Tour,MAX};
 };
