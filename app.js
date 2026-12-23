@@ -5,7 +5,7 @@ const html=htm.bind(React.createElement);
 const R=Recharts, still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- categories, ICD-10 registry ---------- */
-const CATS=[['Cardiovascular','#338ced'],['Respiratory','#e76624'],['Metabolic','#00a888'],['Infectious','#d28e05'],['Neurological/Mental Health','#e24d8b']].map(([id,color])=>({id,color}));
+const CATS=[['Cardiovascular','#d9604c'],['Respiratory','#4f8fc9'],['Metabolic','#c4942a'],['Infectious','#1f9c86'],['Neurological/Mental Health','#a574b8']].map(([id,color])=>({id,color}));
 const CAT=Object.fromEntries(CATS.map(c=>[c.id,c])),CATI=Object.fromEntries(CATS.map((c,i)=>[c.id,i]));
 // WHO ICD-10 chapters by first letter; D, H, U and others are resolved in chapterOf
 const CHAPTERS=[['A00','B99','I','Certain infectious and parasitic diseases'],['C00','D48','II','Neoplasms'],['D50','D89','III','Diseases of the blood and blood-forming organs and certain disorders involving the immune mechanism'],['E00','E90','IV','Endocrine, nutritional and metabolic diseases'],['F00','F99','V','Mental and behavioural disorders'],['G00','G99','VI','Diseases of the nervous system'],['H00','H59','VII','Diseases of the eye and adnexa'],['H60','H95','VIII','Diseases of the ear and mastoid process'],['I00','I99','IX','Diseases of the circulatory system'],['J00','J99','X','Diseases of the respiratory system'],['K00','K93','XI','Diseases of the digestive system'],['L00','L99','XII','Diseases of the skin and subcutaneous tissue'],['M00','M99','XIII','Diseases of the musculoskeletal system and connective tissue'],['N00','N99','XIV','Diseases of the genitourinary system'],['O00','O99','XV','Pregnancy, childbirth and the puerperium'],['P00','P96','XVI','Certain conditions originating in the perinatal period'],['Q00','Q99','XVII','Congenital malformations, deformations and chromosomal abnormalities'],['R00','R99','XVIII','Symptoms, signs and abnormal clinical and laboratory findings, not elsewhere classified'],['S00','T98','XIX','Injury, poisoning and certain other consequences of external causes'],['V01','Y98','XX','External causes of morbidity and mortality'],['Z00','Z99','XXI','Factors influencing health status and contact with health services'],['U00','U99','XXII','Codes for special purposes']];
@@ -21,7 +21,7 @@ const syncCodes=cities=>{for(const [k,m] of ICD)if(!BUILT_IN.includes(k)){CUSTOM
 
 const REGIONS=['Africa','Asia','Europe','North America','South America','Oceania'];
 const CENTER={All:[20,18],Africa:[18,4],Asia:[95,22],Europe:[14,50],'North America':[-95,35],'South America':[-62,-18],Oceania:[150,-30]};
-const GRID='#47597680',MUTE='#b3c0d4',KEY='gchdm-v2',NOW=2026,FIRST=2015,SITE='https://globalhealthmonitor.org';
+const GRID='rgba(255,255,255,.08)',MUTE='#9ca3af',KEY='gchdm-v2',NOW=2026,FIRST=2015,SITE='https://globalhealthmonitor.org';
 const ICONS={
 globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
 chart:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
@@ -237,7 +237,7 @@ function search(q,cities){
 }
 
 /* ---------- small shared parts ---------- */
-const HEAT=d3.scaleLinear([0,.45,.7,1],['#2dd4bf','#fbbf24','#fb8c5a','#f43f5e']).clamp(true);
+const HEAT=d3.scaleLinear([0,.35,.68,1],['#f1e2c4','#dda256','#b9552f','#a01c2e']).clamp(true); // cream, amber, sienna, crimson
 function useScale(cities,codes,metric){return useMemo(()=>{const [a=0,b=1]=d3.extent(cities,c=>val(c,codes,metric)),s=d3.scaleSqrt([a,b],[0,1]).clamp(true),t=v=>a===b?.5:s(v);return {a,b,mid:s.invert(.5),t,color:v=>HEAT(t(v)),tier:v=>t(v)<.34?'lo':t(v)<.67?'mid':'hi'}},[cities,codes,metric])}
 const TIER={lo:'Lower',mid:'Moderate',hi:'Elevated'};
 const Badge=({t,small})=>html`<span class="badge ${t}">${TIER[t]}${small?'':' burden'}</span>`;
@@ -260,18 +260,17 @@ function readLink(cities){
 async function copyText(t){
   try{await navigator.clipboard.writeText(t);return true}catch{}
   try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch{return false}}
-const Empty=({title,children})=>html`<div class="none"><svg class="art" viewBox="0 0 150 110" aria-hidden="true"><ellipse cx="72" cy="100" rx="48" ry="6" fill="#0f172a" opacity=".6"/><circle cx="68" cy="52" r="36" fill="#2b3f63"/><path d="M42 40q10-14 24-12 6 8-4 13-2 9-12 9-7-2-8-10zM74 58q14-6 22 2-1 15-13 20-9-6-9-22z" fill="#4f7a8f"/><path d="M32 52a36 36 0 0 1 20-32" fill="none" stroke="#fdba8c" stroke-width="3" stroke-linecap="round"/><circle cx="58" cy="54" r="2.6" fill="#f8fafc"/><circle cx="78" cy="54" r="2.6" fill="#f8fafc"/><path d="M62 65q6 4 12 0" fill="none" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/><circle cx="104" cy="66" r="17" fill="#fdba8c22" stroke="#fdba8c" stroke-width="4"/><path d="m116 79 14 15" stroke="#fdba8c" stroke-width="7" stroke-linecap="round"/><path d="M128 22v10M123 27h10M16 22v8M12 26h8" stroke="#2dd4bf" stroke-width="2.4" stroke-linecap="round"/></svg><h3>${title}</h3><div>${children}</div></div>`;
+const Empty=({title,children})=>html`<div class="none"><h3>${title}</h3><div>${children}</div></div>`;
 
 /* ---------- globe ---------- */
 let WORLD=null;const worldReady=fetch('world.json').then(r=>r.json()).then(w=>{WORLD={land:topojson.feature(w,w.objects.land),countries:topojson.feature(w,w.objects.countries).features,borders:topojson.mesh(w,w.objects.countries,(a,b)=>a!==b)}}).catch(()=>{});
-const baseOf=(flat,w,h)=>{const H=heroH(h);return flat?Math.min((w-32)/5.5,(H-250)/2.6):Math.min(w*.94,H*.77)/2};
-const auras=new Map();
-const aura=t=>{const k=Math.round(t*14);if(!auras.has(k)){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),col=d3.color(HEAT(k/14)),r=g.createRadialGradient(64,64,8,64,64,64);[[0,.8],[.4,.46],[.8,.2],[.94,.12],[1,0]].forEach(([o,a])=>{col.opacity=a;r.addColorStop(o,col.formatRgb())});g.fillStyle=r;g.fillRect(0,0,128,128);auras.set(k,c)}return auras.get(k)};
+const asideW=w=>w>1100?300:0; // the flat map keeps clear of the story list and legend
+const baseOf=(flat,w,h)=>flat?Math.min((w-32-asideW(w))/5.5,(h-48)/2.7):Math.min(w*.92,h*.88)/2;
 /* ---------- 3D satellite Earth (globe.gl) ----------
    One WebGL globe is kept for the whole visit and moved in and out of the page, so changing views never leaks a context. */
 const IMG='https://unpkg.com/three-globe@2.45.7/example/img/',ALT_MAX=4;
 // day and night looks: ground picture, air colour and glow, and strength of the country shading
-const SKINS={day:{img:IMG+'earth-blue-marble.jpg',air:'#7dd3fc',glow:.17,fill:.36},night:{img:IMG+'earth-night.jpg',air:'#6366f1',glow:.24,fill:.15}};
+const SKINS={day:{img:IMG+'earth-blue-marble.jpg',air:'#aab4c2',glow:.07,fill:.3},night:{img:IMG+'earth-night.jpg',air:'#5b6270',glow:.07,fill:.16}};
 const NONE='rgba(0,0,0,0)',MACRO=1.6,NEAR=1.2; // country shading: full above altitude 1.6, gone by 1.2
 const tint=(c,a)=>{const x=d3.rgb(c);return `rgba(${Math.round(x.r)},${Math.round(x.g)},${Math.round(x.b)},${a})`};
 // country names in world.json that differ from data.js
@@ -284,10 +283,13 @@ const spreads=codes=>codes.length>0&&codes.every(k=>k==='J11.1'||ICD.get(k)?.cat
 const lightsOf=map=>{const c=document.createElement('canvas');c.width=2048;c.height=1024;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(map.image,0,0,2048,1024);const d=g.getImageData(0,0,2048,1024),x=d.data;
   for(let i=0;i<x.length;i+=4){const k=Math.max(0,Math.min(1,(x[i]-x[i+2]*.75+4)/26));x[i]=255*k;x[i+1]=205*k;x[i+2]=130*k}
   g.putImageData(d,0,0);const t=map.clone();t.source=new map.source.constructor(c);t.needsUpdate=true;return t};
+// by day the satellite picture is dimmed and slightly desaturated, so that the data leads
+const quiet=m=>{if(!m.userData.quiet){const u=m.userData.quiet={value:0};m.onBeforeCompile=s=>{s.uniforms.uFull=u;s.fragmentShader='uniform float uFull;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  diffuseColor.rgb=mix(mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.62)*.74,diffuseColor.rgb,uFull);`)};m.customProgramCacheKey=()=>'quiet';m.needsUpdate=true}return m.userData.quiet};
 function setSkin(E,night){
   if(E.night===night)return;E.night=night;clearInterval(E.wait);const s=SKINS[night?'night':'day'],m=E.g.globeMaterial();
   const glow=map=>{m.emissiveMap=map;m.emissive.set(map?'#ffffff':'#000000');m.emissiveIntensity=map?1.5:1;m.needsUpdate=true};
-  glow(null);E.g.globeImageUrl(s.img).atmosphereColor(s.air).atmosphereAltitude(s.glow);
+  quiet(m).value=night?1:0;glow(null);E.g.globeImageUrl(s.img).atmosphereColor(s.air).atmosphereAltitude(s.glow);
   if(night)E.wait=setInterval(()=>{if(m.map?.image?.src?.endsWith('earth-night.jpg')){clearInterval(E.wait);try{glow(E.lights??=lightsOf(m.map))}catch{}}},80); // only the lights glow, not the land
 }
 
@@ -296,9 +298,9 @@ function setSkin(E,night){
    every city, which freezes the page for seconds on browsers without WebGPU, so the same Gaussian sum is done here in milliseconds:
    each city only touches the surface points within 4 bandwidths, the same cut-off the library uses on a graphics card. */
 const HEATMAP={bandwidth:3.2,saturation:1.8,base:.01,top:.09};
-// color by share of the saturation point; the strongest areas pass it and glow on toward white, so their centers stay visible
-const HOT=d3.scaleLinear([0,.1,.3,.55,.8,1.05,HEATMAP.saturation],['rgba(34,211,238,0)','rgba(45,212,191,.3)','rgba(74,222,128,.48)','rgba(251,191,36,.66)','rgba(249,115,22,.78)','rgba(244,63,94,.86)','rgba(255,228,214,.95)']).clamp(true);
-const HOTBAR='linear-gradient(90deg,#2dd4bf,#4ade80 20%,#fbbf24 38%,#f97316 52%,#f43f5e 66%,#ffe4d6)';
+// color by share of the saturation point; past it the crimson only deepens
+const HOT=d3.scaleLinear([0,.1,.3,.55,.8,1.05,HEATMAP.saturation],['rgba(241,226,196,0)','rgba(241,226,196,.3)','rgba(232,193,133,.55)','rgba(221,162,86,.72)','rgba(185,85,47,.84)','rgba(160,28,46,.9)','rgba(112,14,32,.95)']).clamp(true);
+const HOTBAR='linear-gradient(90deg,#f1e2c4,#dda256 34%,#b9552f 50%,#a01c2e 66%,#700e20)';
 const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
 const HOTS=d3.range(181).map(i=>{const c=d3.rgb(HOT(i/180*HEATMAP.saturation));return [linear(c.r/255),linear(c.g/255),linear(c.b/255),c.opacity]});
 function density(points,W,H){
@@ -333,7 +335,7 @@ function heatOn(E,points,done){
     const gpu='gpu' in navigator;try{gpu&&Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true})}catch{}
     const warn=console.warn;console.warn=(...a)=>/WebGPU not enabled/.test(a[0])||warn(...a);
     E.g.heatmapsData([E.heat]);let n=0;
-    const wait=setInterval(()=>{const m=part(E,'heatmap'),ok=m?.geometry.getAttribute('r');if(!ok&&++n<200)return;clearInterval(wait);console.warn=warn;try{gpu&&delete navigator.gpu}catch{}if(ok){E.heatMesh=m;m.visible=false;shine(m.material,'.55');m.frustumCulled=false;paintHeat(E)}},16)}
+    const wait=setInterval(()=>{const m=part(E,'heatmap'),ok=m?.geometry.getAttribute('r');if(!ok&&++n<200)return;clearInterval(wait);console.warn=warn;try{gpu&&delete navigator.gpu}catch{}if(ok){E.heatMesh=m;m.visible=false;shine(m.material,'.35');m.frustumCulled=false;paintHeat(E)}},16)}
   else if(E.heatMesh)paintHeat(E)}
 function paintHeat(E){
   const m=E.heatMesh,points=E.heatJob;if(!m||!points)return;const {widthSegments:W,heightSegments:h}=m.geometry.parameters,H=Math.floor(h),v=density(points,W,H),max=d3.max(v)||1e-15,col=m.geometry.getAttribute('color'),rad=m.geometry.getAttribute('r'),C=col.array;
@@ -350,13 +352,13 @@ function earth(){
     if(!GlobeGL)throw Error('globe.gl did not load');
     const el=document.createElement('div');el.style.cssText='position:absolute;inset:0;border-radius:16px;overflow:hidden';
     const g=new GlobeGL(el,{animateIn:false,waitForGlobeReady:false});
-    g.bumpImageUrl(IMG+'earth-topology.png').backgroundImageUrl(IMG+'night-sky.png')
+    g.bumpImageUrl(IMG+'earth-topology.png').backgroundColor('#090b10')
       .showAtmosphere(true)
       .enablePointerInteraction(true).showPointerCursor(false).pointerEventsFilter(o=>o.__globeObjType==='globe').onGlobeClick((at,e)=>EARTH&&EARTH.onPick?.(e)) // only the globe itself takes the pointer; the nearest city is worked out from there
       .pointLat('lat').pointLng('lng').pointColor('color').pointAltitude('alt').pointRadius('rad').pointResolution(6).pointsMerge(true).pointsTransitionDuration(0) // every column in one mesh and one draw call
       .heatmapPoints(()=>[]).heatmapBandwidth(HEATMAP.bandwidth).heatmapColorSaturation(HEATMAP.saturation).heatmapBaseAltitude(HEATMAP.base).heatmapTopAltitude(HEATMAP.top).heatmapsTransitionDuration(0)
-      .ringLat('lat').ringLng('lng').ringAltitude(.004).ringColor(()=>u=>`rgba(186,230,253,${(1-u)**1.4})`).ringMaxRadius('max').ringPropagationSpeed('speed').ringRepeatPeriod(850)
-      .pathPoints(d=>d).pathPointLat(p=>p[1]).pathPointLng(p=>p[0]).pathPointAlt(.0041).pathColor(()=>'rgba(226,240,255,.3)').pathTransitionDuration(0)
+      .ringLat('lat').ringLng('lng').ringAltitude(.004).ringColor(()=>u=>`rgba(243,244,246,${(1-u)**1.4})`).ringMaxRadius('max').ringPropagationSpeed('speed').ringRepeatPeriod(850)
+      .pathPoints(d=>d).pathPointLat(p=>p[1]).pathPointLng(p=>p[0]).pathPointAlt(.0041).pathColor(()=>'rgba(243,244,246,.26)').pathTransitionDuration(0)
       .polygonGeoJsonGeometry('geometry').polygonAltitude(.004).polygonCapColor(()=>NONE).polygonSideColor(()=>null).polygonStrokeColor(()=>'rgba(255,255,255,0.14)').polygonsTransitionDuration(0)
       .arcStartLat('aLat').arcStartLng('aLng').arcEndLat('bLat').arcEndLng('bLng').arcColor('color').arcStroke(.45).arcAltitudeAutoScale(.35).arcDashLength(.4).arcDashGap(.25).arcDashInitialGap('gap').arcDashAnimateTime(still?0:2400).arcsTransitionDuration(still?0:500)
       .onZoom(({altitude})=>EARTH&&EARTH.onAlt?.(altitude));
@@ -368,11 +370,9 @@ function earth(){
   }catch(e){console.warn('3D globe unavailable, using the 2D globe.',e);EARTH=false}
   return EARTH;
 }
-// the camera height at which the whole Earth fits: this is zoom level 1. The drawing area is taller than the visible hero,
-// which moves the Earth down a little, clear of the filters above it.
-const heroH=h=>document.querySelector('.stage')?.clientHeight||h;
+// the camera height at which the whole Earth fits the box: this is zoom level 1
 const unit=(lat,lng)=>{const a=lat*Math.PI/180,o=lng*Math.PI/180,c=Math.cos(a);return [c*Math.cos(o),c*Math.sin(o),Math.sin(a)]};
-const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(w*.94,heroH(h)*.75)/h;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
+const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(w*.92,h*.88)/h;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
 
 // which names show at which camera height: megacities from afar, then smaller cities as you come closer
 const labelMin=alt=>alt>1.35?5e6:alt>.75?1.2e6:alt>.45?5e5:0;
@@ -389,10 +389,10 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
 
   /* ----- city names: the most important first, and never on top of another name or marker ----- */
   const names=(g,pts,w,min,room=1)=>{const {focus}=p.current;
-    g.globalAlpha=1;g.font='600 13px Figtree,system-ui,sans-serif';g.textBaseline='middle';g.lineJoin='round';const boxes=[];
+    g.globalAlpha=1;g.font='500 12px Inter,system-ui,sans-serif';g.textBaseline='middle';g.lineJoin='round';const boxes=[];
     for(const q of pts.filter(q=>q.p||!focus&&q.c.population>=min).sort((a,b)=>b.p-a.p||(focus?b.t-a.t:b.c.population-a.c.population))){const tw=g.measureText(q.c.name).width,x=q.x+q.core+6,b=[x-2,q.y-9,x+tw+2,q.y+9];
       if(q.p<2&&(b[2]>w-4||boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1])||pts.filter(o=>o!==q&&o.x+o.core>b[0]&&o.x-o.core<b[2]&&o.y+o.core>b[1]&&o.y-o.core<b[3]).length>=room))continue;
-      boxes.push(b);g.strokeStyle='#0f172ae0';g.lineWidth=3.5;g.strokeText(q.c.name,x,q.y);g.fillStyle='#fdf8f0';g.fillText(q.c.name,x,q.y)}};
+      boxes.push(b);g.strokeStyle='#090b10d9';g.lineWidth=3.5;g.strokeText(q.c.name,x,q.y);g.fillStyle='#f3f4f6';g.fillText(q.c.name,x,q.y)}};
   const context=()=>{const el=cv.current;if(!el)return null;const w=el.clientWidth,h=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(!w||!h)return null;
     if(el.width!==Math.round(w*dpr)||el.height!==Math.round(h*dpr)){el.width=Math.round(w*dpr);el.height=Math.round(h*dpr)}
     const g=el.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);return {g,w,h}};
@@ -401,27 +401,24 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
   const draw2d=()=>{
     const x=context();if(!x)return;const {g,w,h}=x,{cities,codes,metric,scale,sel,flatMap,focus}=p.current;
     const base=baseOf(flatMap,w,h),k=st.k;st.scale=base*k;
-    const proj=(flatMap?d3.geoNaturalEarth1().rotate([st.rot[0],0]):d3.geoOrthographic().rotate(st.rot).clipAngle(90)).scale(st.scale).translate([w/2,h/2+(flatMap?st.pan:0)]).precision(.4);
+    const proj=(flatMap?d3.geoNaturalEarth1().rotate([st.rot[0],0]):d3.geoOrthographic().rotate(st.rot).clipAngle(90)).scale(st.scale).translate([w/2+(flatMap&&!sel?cv.current.closest('.hero.left')?-45:asideW(w)/2:0),h/2+(flatMap?st.pan:0)]).precision(.4);
     const path=d3.geoPath(proj,g),fill=(o,c)=>{g.beginPath();path(o);g.fillStyle=c;g.fill()},line=(o,c,lw)=>{g.beginPath();path(o);g.strokeStyle=c;g.lineWidth=lw;g.stroke()};
-    let sea='#1a2a49';
-    if(!flatMap){const R0=st.scale,glow=g.createRadialGradient(w/2,h/2,R0*.96,w/2,h/2,R0*1.1);glow.addColorStop(0,'#8fb4ea55');glow.addColorStop(1,'#8fb4ea00');g.fillStyle=glow;g.fillRect(0,0,w,h);sea=g.createRadialGradient(w/2-R0*.35,h/2-R0*.4,R0*.1,w/2,h/2,R0);sea.addColorStop(0,'#2b4470');sea.addColorStop(1,'#152240')}
-    fill({type:'Sphere'},sea);line(d3.geoGraticule10(),'#c9dcff12',1);
-    if(WORLD){fill(WORLD.land,'#3d5178');line(WORLD.borders,'#1a284899',.8)}
-    line({type:'Sphere'},'#a5bfe866',1.2);
+    const sea='#11141c';
+    fill({type:'Sphere'},sea);line(d3.geoGraticule10(),'rgba(255,255,255,.04)',1);
+    if(WORLD){fill(WORLD.land,'#2a2f3b');line(WORLD.borders,'#11141c',.8)}
+    line({type:'Sphere'},'rgba(255,255,255,.16)',1);
     const mid=[-st.rot[0],-st.rot[1]],crowd=Math.min(1,(220/Math.max(1,cities.length))**.35),zf=Math.max(.74,Math.min(1.3,.8+(k-1)*.34))*(w<520?.88:1)*(crowd+(1-crowd)*Math.max(0,Math.min(1,(k-1)/3))); // more cities, smaller markers until you zoom in
-    const pts=cities.filter(c=>flatMap||d3.geoDistance([c.lng,c.lat],mid)<1.5).map(c=>{const v=val(c,codes,metric),t=scale.t(v),xy=proj([c.lng,c.lat]),e=st.grow.get(c.id)||0;return {c,v,t,x:xy[0],y:xy[1],e,p:pri(c),core:(4.2+3.8*t)*zf*(1+.45*e),halo:(11+27*t)*zf*(1+.3*e)}}).filter(q=>q.x>-40&&q.y>-40&&q.x<w+40&&q.y<h+40).sort((a,b)=>b.p-a.p||b.t-a.t);
+    const pts=cities.filter(c=>flatMap||d3.geoDistance([c.lng,c.lat],mid)<1.5).map(c=>{const v=val(c,codes,metric),t=scale.t(v),xy=proj([c.lng,c.lat]),e=st.grow.get(c.id)||0;return {c,v,t,x:xy[0],y:xy[1],e,p:pri(c),core:(4.2+3.8*t)*zf*(1+.45*e)}}).filter(q=>q.x>-40&&q.y>-40&&q.x<w+40&&q.y<h+40).sort((a,b)=>b.p-a.p||b.t-a.t);
     // where cores would collide, the lower one becomes a compact pin so every city stays visible
     const cells=new Map(),S=30,near=(q,f)=>{const a=Math.floor(q.x/S),b=Math.floor(q.y/S);for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++)if(cells.get(i*4096+j)?.some(f))return true;return false}; // only neighbors are compared
     for(const q of pts){q.mini=!q.p&&near(q,o=>Math.hypot(o.x-q.x,o.y-q.y)<(o.core+q.core)*1.15);if(q.mini)q.core=Math.min(q.core,3*Math.max(1,zf));else{const k=Math.floor(q.x/S)*4096+Math.floor(q.y/S);cells.has(k)?cells.get(k).push(q):cells.set(k,[q])}}
     st.pts=pts;const dim=q=>focus&&!q.p?.28:1;
-    for(const q of [...pts].reverse())if(!q.mini){g.globalAlpha=dim(q)*(focus?.has(q.c.id)?1:.85);g.drawImage(aura(q.t),q.x-q.halo,q.y-q.halo,q.halo*2,q.halo*2)}
     const s=pts.find(q=>q.c.id===sel);
-    if(s){const ph=still?.35:(performance.now()%2400)/2400;for(const o of still?[.35]:[ph,(ph+.5)%1]){g.globalAlpha=(1-o)*.9;g.beginPath();g.arc(s.x,s.y,s.core+4+o*34,0,7);g.strokeStyle='#fff4e6';g.lineWidth=2.4*(1-o)+.4;g.stroke()}}
+    if(s){const ph=still?.35:(performance.now()%2400)/2400;for(const o of still?[.35]:[ph,(ph+.5)%1]){g.globalAlpha=(1-o)*.9;g.beginPath();g.arc(s.x,s.y,s.core+4+o*34,0,7);g.strokeStyle='#f3f4f6';g.lineWidth=2.4*(1-o)+.4;g.stroke()}}
     for(const q of [...pts].reverse()){const col=HEAT(q.t);g.globalAlpha=dim(q);
-      g.beginPath();g.arc(q.x,q.y,q.core+1.6,0,7);g.fillStyle='#0f172a';g.fill();
+      g.beginPath();g.arc(q.x,q.y,q.core+1,0,7);g.fillStyle='#090b10';g.fill();
       g.beginPath();g.arc(q.x,q.y,q.core,0,7);g.fillStyle=col;g.fill();
-      if(!q.mini&&(q.p||q.core>4.4)){const r=q.core*.62,gl=g.createRadialGradient(q.x,q.y,0,q.x,q.y,r);gl.addColorStop(0,'#fffdf7');gl.addColorStop(.35,'#fffdf7cc');gl.addColorStop(1,'#fffdf700');g.fillStyle=gl;g.beginPath();g.arc(q.x,q.y,r,0,7);g.fill();
-        g.beginPath();g.arc(q.x,q.y,q.core,0,7);g.strokeStyle='#f8fafc';g.lineWidth=q.p>1?2.4:1.5;g.stroke()}}
+      if(q.p>1||q.e){g.beginPath();g.arc(q.x,q.y,q.core+1.5,0,7);g.strokeStyle='#f3f4f6';g.lineWidth=1.5;g.stroke()}}
     names(g,pts,w,k<1.6?1e7:k<2.8?4e6:0);
   };
 
@@ -441,7 +438,7 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
   },[]);
   const rings=()=>{const {cities,sel,heat}=p.current,s=cities.find(c=>c.id===sel),size=st.step**-.72;E.g.ringAltitude(heat&&s&&E.heatAt?E.heatAt(s.lat,s.lng)+.002:.004).ringsData(s&&!still?[{lat:s.lat,lng:s.lng,max:5.5*size,speed:3.2*size}]:[]);st.dirty=true};
   // the merged columns get their glow, and everything except the globe itself stops answering the pointer
-  const tidy=()=>E.g.scene().traverse(o=>{if(o.__globeObjType==='points'&&o.material&&!o.lit){o.lit=true;shine(o.material,'.5');const D=o.__data||[];E.cols=o;o.ids=D.map(d=>d.id);o.at=D.flatMap(d=>[d.u[0],d.u[1],0,0]);o.was=D.map(d=>[d.built[0],d.built[1]])}
+  const tidy=()=>E.g.scene().traverse(o=>{if(o.__globeObjType==='points'&&o.material&&!o.lit){o.lit=true;shine(o.material,'.22');const D=o.__data||[];E.cols=o;o.ids=D.map(d=>d.id);o.at=D.flatMap(d=>[d.u[0],d.u[1],0,0]);o.was=D.map(d=>[d.built[0],d.built[1]])}
     if(o.isMesh||o.isLine||o.isLineSegments||o.isPoints)if(!o.mute&&o.__globeObjType!=='globe'&&o.parent?.__globeObjType!=='globe'){o.mute=true;o.raycast=()=>{}}});
   const top3=d=>p.current.heat?(E.heatAt?E.heatAt(d.lat,d.lng)+.003:.03):d.alt;
   const draw3d=()=>{
@@ -454,10 +451,9 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
     for(const d of st.rows||[]){const c=d.c,pr=pri(c);if(!pr&&!st.grow.has(d.id)&&(focus||c.population<min)||d.u[0]*u[0]+d.u[1]*u[1]+d.u[2]*u[2]<edge)continue;
       const a=G.getScreenCoords(d.lat,d.lng,top3(d));if(a.x<-40||a.y<-40||a.x>w+40||a.y>h+40)continue;
       const b=heat?a:G.getScreenCoords(d.lat,d.lng,0),e=st.grow.get(d.id)||0;
-      pts.push({c,t:d.t,x:a.x,y:a.y,bx:b.x,by:b.y,e,p:pr,core:(3+2.6*d.t)*zf*(1+.45*e),halo:(8+17*d.t)*zf*(1+.5*e)})}
-    if(!heat){g.globalCompositeOperation='lighter';for(const q of pts){g.globalAlpha=.34+.45*q.e;g.drawImage(aura(q.t),q.x-q.halo,q.y-q.halo,q.halo*2,q.halo*2)}g.globalCompositeOperation='source-over'}
-    for(const q of pts){g.globalAlpha=.95;if(q.e||q.p>1){if(!heat){g.beginPath();g.moveTo(q.bx,q.by);g.lineTo(q.x,q.y);g.strokeStyle='#fffdf7';g.lineWidth=2.4;g.stroke()}g.beginPath();g.arc(q.x,q.y,q.core+2,0,7);g.strokeStyle='#fffdf7';g.lineWidth=2;g.stroke()}
-      g.beginPath();g.arc(q.x,q.y,Math.max(1.3,q.core*(heat?.5:.38)),0,7);g.fillStyle='#fffdf7';g.fill();if(heat){g.strokeStyle='#0f172acc';g.lineWidth=1;g.stroke()}}
+      pts.push({c,t:d.t,x:a.x,y:a.y,bx:b.x,by:b.y,e,p:pr,core:(3+2.6*d.t)*zf*(1+.45*e)})}
+    for(const q of pts){g.globalAlpha=.95;if(q.e||q.p>1){if(!heat){g.beginPath();g.moveTo(q.bx,q.by);g.lineTo(q.x,q.y);g.strokeStyle='#f3f4f6';g.lineWidth=2.4;g.stroke()}g.beginPath();g.arc(q.x,q.y,q.core+2,0,7);g.strokeStyle='#f3f4f6';g.lineWidth=2;g.stroke()}
+      g.beginPath();g.arc(q.x,q.y,Math.max(1.3,q.core*(heat?.5:.38)),0,7);g.fillStyle='#f3f4f6';g.fill();if(heat){g.strokeStyle='#090b10cc';g.lineWidth=1;g.stroke()}}
     const s=pts.find(q=>q.c.id===sel);if(s&&still){g.globalAlpha=.8;g.beginPath();g.arc(s.bx,s.by,18,0,7);g.strokeStyle='#bae6fd';g.lineWidth=2;g.stroke()}
     names(g,pts,w,0,3);
   };
@@ -537,7 +533,7 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
   const ptr=useRef(new Map()).current;
   const point=e=>{const q=hit(e),id=q?.c.id||null;if(id===st.hover)return;st.hover=id;cv.current.classList.toggle('hot',!!q);if(host.current)host.current.firstChild?.querySelector('canvas')?.classList.toggle('hot',!!q);
     if(q&&p.current.spin&&!p.current.is3d)setSpin(false); // the 3D globe only pauses, and turns again once the pointer leaves
-    const W=cv.current.clientWidth,H=cv.current.clientHeight;const off=new DOMMatrix(getComputedStyle(cv.current.parentElement).transform).e,L=Math.max(0,-off)+8;setTip(q?{id,x:q.x+290>Math.min(W,innerWidth-off-Math.max(0,-off*2))?Math.max(L,q.x-284):q.x+20,y:Math.max(90,Math.min(heroH(H)-330,q.y-90))}:null);kick()};
+    const W=cv.current.clientWidth,H=cv.current.clientHeight;const off=new DOMMatrix(getComputedStyle(cv.current.parentElement).transform).e,L=Math.max(0,-off)+8;setTip(q?{id,x:q.x+290>Math.min(W,innerWidth-off-Math.max(0,-off*2))?Math.max(L,q.x-284):q.x+20,y:Math.max(8,Math.min(H-300,q.y-90))}:null);kick()};
   const leave=()=>{st.over=null;st.hover=null;setTip(null);kick()};
   const down=e=>{try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}ptr.set(e.pointerId,[e.clientX,e.clientY]);st.moved=ptr.size>1?99:0;st.fly=null;setTip(null)};
   const move_=e=>{
@@ -564,13 +560,13 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all,map,c
   return html`<section class="stage" aria-label="City map"><div class="world">
     ${is3d&&html`<div ref=${host} id="globe-3d" style=${{position:'absolute',inset:0}} onPointerDown=${down3} onPointerMove=${move3} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onWheel=${wheel3}/>`}
     <canvas ref=${cv} id="globe-canvas" style=${{pointerEvents:is3d?'none':'auto'}} tabIndex="0" role="img" aria-label="World map of ${cities.length} cities. Arrow keys rotate, plus and minus zoom. The rankings table lists the same cities." onPointerDown=${down} onPointerMove=${move_} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onKeyDown=${key}/>
-    ${tc&&html`<div class="tip num" key=${tc.id} style=${{left:tip.x,top:tip.y}}><div class="row"><h3>${tc.name}</h3><${Badge} t=${scale.tier(val(tc,codes,metric))} small/></div><span class="mute">${flag(tc.country)} ${tc.country}</span>
+    ${tc&&html`<div class="tip num" key=${tc.id} style=${{left:tip.x,top:tip.y}}><div class="row"><h3>${tc.name}</h3></div><span class="mute">${tc.country}</span>
       <div class="row"><span class="mute">Population</span><b>${short(tc.population)}</b></div><div class="row"><span class="mute">Air (PM2.5)</span><${Air} v=${tc.pm25} note/></div><div class="row"><span class="mute">Rate per 100k</span><b>${int(sum(tc,codes))}</b></div>${metric==='total'&&html`<div class="row"><span class="mute">Estimated cases</span><b>${short(val(tc,codes,'total'))}</b></div>`}
-      ${top&&html`<hr/><div class="mute">Top condition</div><b>${top.condition_name}</b><div class="row"><${Code} c=${top.icd10_code}/><span>${int(top.rate_per_100k)} per 100k</span></div>`}</div>`}</div>
+      ${top&&html`<hr/><div class="lab">Top condition</div><b>${top.condition_name}</b><div class="row"><${Code} c=${top.icd10_code}/><span>${int(top.rate_per_100k)} per 100k</span></div>`}</div>`}</div>
     <div class="tools"><div class="stack">${tool('plus','Zoom in',()=>zoom(1.4))}${tool('minus','Zoom out',()=>zoom(1/1.4))}${tool('reset','Reset view',()=>{const c=CENTER[region];fly(c[0],flatMap?0:c[1],1)})}</div>
       ${!flatMap&&html`<div class="stack">${tool(spin?'pause':'play',spin?'Stop rotation':'Start rotation',()=>setSpin(!spin))}${is3d&&tool(night?'sun':'moon',night?'Switch to day':'Switch to night',()=>setNight(!night),night)}${is3d&&tool('route','Flight / Spread Arcs',()=>setArcs(!arcs),arcs)}</div>`}</div>
-    <div class="legend num"><b>${label}</b><span>${metric==='rate'?'Rate per 100k':'Total cases'}</span><i style=${heat?{background:HOTBAR}:null}/><div>${heat?html`<span>Less heat</span><span>More heat</span>`:html`<span>${show(scale.a,metric)}</span><span>${show(scale.mid,metric)}</span><span>${show(scale.b,metric)}</span>`}</div>
-      ${note&&html`<p class="wide-only">${note}</p>`}${heat&&html`<p>Heat adds up nearby cities, so areas with many cities glow more.</p>`}${is3d&&!heat&&html`<p class="wide-only">From afar, countries show their cities’ average.</p>`}${is3d&&arcs&&html`<p>Arcs are example travel links, not tracked spread.</p>`}</div>
+    <div class="legend"><b>${label}</b><span class="lab">${metric==='rate'?'Rate per 100,000':'Total cases'}</span><i style=${heat?{background:HOTBAR}:null}/><div>${heat?html`<span>Lower</span><span>Higher</span>`:html`<span>${show(scale.a,metric)}</span><span>${show(scale.mid,metric)}</span><span>${show(scale.b,metric)}</span>`}</div>
+      ${note&&html`<p class="wide-only">${note}</p>`}${heat&&html`<p>Values of nearby cities add up, so areas with many cities read darker.</p>`}${is3d&&!heat&&html`<p class="wide-only">From afar, countries show their cities’ average.</p>`}${is3d&&arcs&&html`<p>Arcs are example travel links, not tracked spread.</p>`}</div>
   </section>`;
 }
 
@@ -585,9 +581,9 @@ function LiveAir({city}){
   return d&&html`<p class="small"><b>Latest reading ${d.v.toFixed(1)} µg/m³</b> <span class="mute">from OpenAQ${d.station?', '+d.station:''}${d.at?', '+d.at:''}. One reading is not an annual average.</span></p>`}
 // a section that stays closed, and costs nothing, until it is opened
 function Fold({title,hint,children}){const [on,setOn]=useState(false);return html`<section class="fold"><button aria-expanded=${on} onClick=${()=>setOn(!on)}><b>${title}</b><span class="mute small">${hint}</span><${Icon} n="down"/></button>${on&&html`<div class="inside">${children()}</div>`}</section>`}
-const TopList=({list,codes,metric,scale,label,onSel,pins,onPin,clearQ})=>html`<section class="card box" id="top-list"><header><div><h2>Highest burden</h2><p class="mute small">${label}, ${metric==='rate'?'per 100,000 residents':'estimated cases'}. Choose a city to open it on the globe.</p></div></header>
-  ${list.length?html`<ol class="top10 num">${list.slice(0,10).map((c,i)=>{const v=val(c,codes,metric);return html`<li key=${c.id}><button class="hit" onClick=${()=>onSel(c.id)}><span class="mute">${i+1}</span><span><b>${c.name}</b> <span class="mute small">${flag(c.country)} ${c.country}</span></span><b>${show(v,metric)}</b><span class="bar"><i style=${{width:v/(val(list[0],codes,metric)||1)*100+'%',background:scale.color(v)}}/></span></button><${PinBtn} id=${c.id} name=${c.name} pins=${pins} onPin=${onPin}/></li>`})}</ol>`:html`<${Empty} title="No cities here"><p>Try another spelling, a country, or a code such as E11.</p><button class="btn" style=${{marginTop:14}} onClick=${clearQ}>Clear search and region</button><//>`}</section>`;
-function Side({city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,list,all,codes,metric,scale,label,onSel,onCode,code,median}){
+const TopList=({list,codes,metric,scale,label,onSel,pins,onPin,clearQ})=>html`<section class="box" id="top-list"><header><div><h2>Highest burden</h2><p class="mute small">${label}, ${metric==='rate'?'per 100,000 residents':'estimated cases'}. Choose a city to open it on the globe.</p></div></header>
+  ${list.length?html`<ol class="top10 num">${list.slice(0,10).map((c,i)=>{const v=val(c,codes,metric);return html`<li key=${c.id}><button class="hit" onClick=${()=>onSel(c.id)}><span class="mute fig">${i+1}</span><span>${c.name} <span class="mute small">${c.country}</span></span><span class="fig">${show(v,metric)}</span></button><${PinBtn} id=${c.id} name=${c.name} pins=${pins} onPin=${onPin}/></li>`})}</ol>`:html`<${Empty} title="No cities here"><p>Try another spelling, a country, or a code such as E11.</p><button class="btn" style=${{marginTop:14}} onClick=${clearQ}>Clear search and region</button><//>`}</section>`;
+function Side({city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,list,all,codes,metric,scale,label,onSel,onCode,code,median,updated}){
   const ref=useRef(),[more,setMore]=useState(false);useEffect(()=>{if(ref.current)ref.current.scrollTop=0;setMore(false)},[city.id]);
   useEffect(()=>{const f=e=>e.key==='Escape'&&!document.querySelector('dialog[open],.tour,.menu,.sugg,.slide')&&onSel(null);addEventListener('keydown',f);return()=>removeEventListener('keydown',f)},[city.id]);
   const rank=list.findIndex(c=>c.id===city.id)+1,v=val(city,codes,metric),set=new Set(codes),first=topOf(city,codes),air=airOf(city.pm25),pinned=pins.includes(city.id);
@@ -596,22 +592,24 @@ function Side({city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,list,all,co
     return html`${odd&&html`<p style=${{marginBottom:18}}><span class="mute">Stands out for</span> <b>${odd.x.condition_name}</b>, ${times(odd.k)} times the middle city. <${Code} c=${odd.x.icd10_code} onPick=${onCode}/></p>`}
       <p class="mute small">Rate by category. The white tick marks the average of all cities.</p><div class="cats num">${cat.map(k=>html`<div key=${k.id}><div class="row"><span>${k.id}</span><b>${int(k.v)}</b></div><div class="bar"><i style=${{width:k.v/max*100+'%',background:k.color}}/><u style=${{left:`calc(${k.avg/max*100}% - 1px)`}}/></div></div>`)}</div>`};
   const trend=()=>{const line=d3.range(FIRST,NOW+1).map(y=>({year:y,v:past(city,codes,y)}));
-    return html`<p class="mute small">${trendLabel}, per 100k. Earlier years are modeled back-casts${simOn&&year===NOW?'; the last point is your projection':''}.</p><${R.ResponsiveContainer} width="100%" height=${140}><${R.LineChart} data=${line} margin=${{top:14,right:8,left:0,bottom:0}}><${R.XAxis} dataKey="year" ticks=${[FIRST,NOW]} stroke=${MUTE} tickLine=${false} axisLine=${{stroke:GRID}} padding=${{left:16,right:16}}/><${R.YAxis} hide domain=${['dataMin','dataMax']}/><${R.Tooltip} content=${p=>html`<${Tip} ...${p} metric="rate"/>`}/><${R.Line} dataKey="v" name="Rate" stroke="#fdba8c" strokeWidth=${2.4} dot=${false} isAnimationActive=${false}/>${year<NOW&&html`<${R.ReferenceLine} x=${year} stroke="#f8fafc" strokeDasharray="3 3"/>`}<//><//>`};
-  return html`<aside class="side drawer glass" key="drawer" aria-label="${city.name} details"><div class="scrolly" ref=${ref}>
-    <header><div><h2>${city.name}</h2><p class="mute">${flag(city.country)} ${city.country} · ${short(city.population)} people</p></div><button class="icon" aria-label="Close city details" title="Close (Esc)" onClick=${()=>onSel(null)}><${Icon} n="x"/></button></header>
-    <div class="actions"><button aria-pressed=${pinned} id="pin-city" onClick=${()=>onPin(city.id)}><${Icon} n=${pinned?'check':'thumb'}/>${pinned?'Pinned':'Pin to Compare'}</button><button id="share-city" onClick=${()=>onShare(city.id)}><${Icon} n="link"/>Copy Share Link</button><button id="brief-city" onClick=${()=>onBrief(city.id)}><${Icon} n="printer"/>Print Brief</button></div>
-    <div class="herogrid num"><div class="hcard main"><span class="cap">${metric==='rate'?'Total rate per 100k':'Estimated cases'}</span><p class="big">${show(v,metric)}</p><div class="row"><span class="mute small">${label}${simOn?html`. <b>Simulated projection</b>`:''}</span><${Badge} t=${scale.tier(v)}/></div></div>
-      <div class="hcard"><span class="cap">#1 diagnosis</span>${first?html`<b class="mid">${first.condition_name}</b><div><${Code} c=${first.icd10_code} onPick=${onCode}/></div>`:html`<b class="mid">None in this filter</b>`}</div>
-      <div class="hcard"><span class="cap">Air quality, PM2.5</span><b class="mid">${+city.pm25.toFixed(1)} <small>µg/m³</small></b><div><span class="air ${air[2]}"><b>${air[1]}</b></span></div></div></div>
-    <${LiveAir} city=${city}/>
-    <h3>${more?`All ${conds.length} conditions`:'Top 5 conditions'}</h3><p class="mute small">Cases per 100,000. Select one for details.</p>
-    <ul class="conds num">${(more?conds:conds.slice(0,5)).map(x=>html`<li key=${x.icd10_code} class=${code===x.icd10_code?'on':''}><details><summary><span class="row"><span class="nm">${x.condition_name}</span><b>${int(x.rate_per_100k)}</b></span><span class="bar"><i style=${{width:Math.max(1,x.rate_per_100k/peak*100)+'%',background:CAT[x.category].color}}/></span></summary>
-      <div class="meta"><${Code} c=${x.icd10_code} onPick=${onCode}/><span>${short(x.cases_total)} cases${ICD.get(x.icd10_code).yearly?' a year':''}</span><span>${signed(x.daily_change_pct)}${x.daily_change_pct==null?' daily change':' today'}</span></div><div class="meta"><span>${x.icd10_chapter}</span><span>${x.source}</span></div></details></li>`)}</ul>
-    ${conds.length>5&&html`<button class="btn more" id="all-conditions" aria-expanded=${more} onClick=${()=>setMore(!more)}>${more?'Show only the top 5':`Show all ${conds.length} ICD-10 conditions`}</button>`}
+    return html`<p class="mute small">${trendLabel}, per 100k. Earlier years are modeled back-casts${simOn&&year===NOW?'; the last point is your projection':''}.</p><${R.ResponsiveContainer} width="100%" height=${140}><${R.LineChart} data=${line} margin=${{top:14,right:8,left:0,bottom:0}}><${R.XAxis} dataKey="year" ticks=${[FIRST,NOW]} stroke=${MUTE} tickLine=${false} axisLine=${{stroke:GRID}} padding=${{left:16,right:16}}/><${R.YAxis} hide domain=${['dataMin','dataMax']}/><${R.Tooltip} content=${p=>html`<${Tip} ...${p} metric="rate"/>`}/><${R.Line} dataKey="v" name="Rate" stroke="#e05a47" strokeWidth=${2.4} dot=${false} isAnimationActive=${false}/>${year<NOW&&html`<${R.ReferenceLine} x=${year} stroke="#f3f4f6" strokeDasharray="3 3"/>`}<//><//>`};
+  const tier=scale.tier(v),shown=more?conds:conds.slice(0,5);
+  return html`<aside class="side drawer" key="drawer" aria-label="${city.name} details"><div class="scrolly" ref=${ref}>
+    <header><div><p class="lab">${city.region}</p><h2>${city.name}</h2><p class="mute">${city.country}, population ${short(city.population)}</p></div><button class="icon" aria-label="Close city details" title="Close (Esc)" onClick=${()=>onSel(null)}><${Icon} n="x"/></button></header>
+    <div class="actions"><button aria-pressed=${pinned} id="pin-city" onClick=${()=>onPin(city.id)}><${Icon} n=${pinned?'check':'thumb'}/>${pinned?'Pinned':'Pin to Compare'}</button><button id="share-city" onClick=${()=>onShare(city.id)}><${Icon} n="link"/>Copy Link</button><button id="brief-city" onClick=${()=>onBrief(city.id)}><${Icon} n="printer"/>Print Brief</button></div><hr/>
+    <section class="lead"><p class="lab">${metric==='rate'?'Total rate per 100,000':'Estimated cases'}</p><p class="big">${show(v,metric)}</p><p class="mute small">${label}. <span class=${'tier'+(tier==='hi'?' hi':'')}>${TIER[tier]} burden</span>${rank?`, rank ${int(rank)} of ${int(list.length)}`:', outside this filter'}.${simOn?html` <b>Simulated projection.</b>`:''}</p></section><hr/>
+    <div class="pair"><section><p class="lab">No. 1 diagnosis</p>${first?html`<p class="mid">${first.condition_name}</p><${Code} c=${first.icd10_code} onPick=${onCode} bare/>`:html`<p class="mid">None in this filter</p>`}</section>
+      <section><p class="lab">Air quality, PM2.5</p><p class="mid"><span class="fig">${+city.pm25.toFixed(1)}</span> <small>µg/m³</small></p><span class="small ${air[2]==='a2'||air[2]==='a3'?'warn':'mute'}">${air[1]}</span></section></div>
+    <${LiveAir} city=${city}/><hr/>
+    <div class="sheethead"><h3>${more?`All ${conds.length} conditions`:'Top five conditions'}</h3><span class="lab">Per 100,000</span></div>
+    <ul class="conds">${shown.map(x=>html`<li key=${x.icd10_code} class=${code===x.icd10_code?'on':''}><details><summary><span class="nm">${x.condition_name}</span><span class="cd">${x.icd10_code}</span><span class="fig">${int(x.rate_per_100k)}</span><i style=${{width:Math.max(.5,x.rate_per_100k/peak*100)+'%'}}/></summary>
+      <dl><div><dt>${ICD.get(x.icd10_code).yearly?'Cases a year':'Cases'}</dt><dd class="fig">${short(x.cases_total)}</dd></div><div><dt>Daily change</dt><dd class="fig">${signed(x.daily_change_pct)}</dd></div></dl><p class="mute small">${x.icd10_chapter}. ${x.source}.</p><button class="link" onClick=${()=>onCode(x.icd10_code)}>Map this condition</button></details></li>`)}</ul>
+    ${conds.length>5&&html`<button class="link more" id="all-conditions" aria-expanded=${more} onClick=${()=>setMore(!more)}>${more?'Show only the top five':`Show all ${conds.length} ICD-10 conditions`}</button>`}
     <${Fold} title="Trend" hint="${FIRST} to ${NOW}">${trend}<//>
     <${Fold} title="Compared with other cities" hint="By category">${compare}<//>
-    <${Fold} title="City facts" hint="Rank, cases, air">${()=>html`<dl class="facts num"><div><dt>Rank in this view</dt><dd>${rank?`${int(rank)} of ${int(list.length)}`:'Outside filter'}</dd></div><div><dt>${metric==='rate'?'Estimated cases':'Rate per 100k'}</dt><dd>${metric==='rate'?short(val(city,codes,'total')):int(sum(city,codes))}</dd></div><div><dt>Daily change</dt><dd>${signed(move(city,codes))}</dd></div><div><dt>Region</dt><dd>${city.region}</dd></div></dl>
-      <div class="airbar" aria-hidden="true"><i style=${{left:Math.min(100,Math.sqrt(city.pm25/100)*100)+'%'}}/></div><p class="mute small">PM2.5 is ${city.pm25<=5?'within':(city.pm25/5).toFixed(1).replace('.0','')+' times'} the WHO annual guideline of 5 µg/m³. Modeled annual mean, not a monitor reading.</p>`}<//></div></aside>`;
+    <${Fold} title="City facts" hint="Cases, change, air">${()=>html`<dl class="facts"><div><dt>${metric==='rate'?'Estimated cases':'Rate per 100,000'}</dt><dd>${metric==='rate'?short(val(city,codes,'total')):int(sum(city,codes))}</dd></div><div><dt>Daily change</dt><dd>${signed(move(city,codes))}</dd></div><div><dt>Latitude</dt><dd>${city.lat.toFixed(2)}</dd></div><div><dt>Longitude</dt><dd>${city.lng.toFixed(2)}</dd></div></dl>
+      <div class="airbar" aria-hidden="true"><i style=${{left:Math.min(100,Math.sqrt(city.pm25/100)*100)+'%'}}/></div><p class="mute small">PM2.5 is ${city.pm25<=5?'within':(city.pm25/5).toFixed(1).replace('.0','')+' times'} the WHO annual guideline of 5 µg/m³. Modeled annual mean, not a monitor reading.</p>`}<//>
+    <section class="cite"><p class="lab">Sources</p><p>${F.srcOf(city.conditions.map(x=>x.source)).join('; ')}. PM2.5 guideline: WHO, 2021. These are not official city statistics.</p><p>Updated ${when(updated)}.</p></section></div></aside>`;
 }
 const past=(c,codes,y)=>{let s=0;const src=y===NOW&&!c.base&&!c.orig?.base?c:today(c);for(const k of codes){const x=src.by[k];if(x)s+=x.rate_per_100k/(1+growth(c.region,x.category)/100)**(NOW-y)}return s};
 const standout=(c,median)=>{let b=null;for(const x of c.conditions){const m=median[x.icd10_code];if(m>0&&x.rate_per_100k>=50){const k=x.rate_per_100k/m;if(k>1.15&&(!b||k>b.k))b={x,k}}}return b};
@@ -627,7 +625,7 @@ function StackBars({data,cats,metric,height,onPick,w=122}){
   return html`<${R.ResponsiveContainer} width="100%" height=${height}><${R.BarChart} layout="vertical" data=${data} margin=${{top:0,right:18,left:0,bottom:0}} barSize=${17}>
     <${R.CartesianGrid} horizontal=${false} stroke=${GRID}/><${R.XAxis} type="number" ...${axis} tickFormatter=${tick} tickCount=${5}/><${R.YAxis} type="category" dataKey="name" width=${w} interval=${0} ...${axis}/>
     <${R.Tooltip} cursor=${{fill:'#ffffff0d'}} wrapperStyle=${{zIndex:5}} content=${p=>html`<${Tip} ...${p} metric=${metric} sum/>`}/>
-    ${cats.map((k,i)=>html`<${R.Bar} key=${k.id} dataKey=${k.id} name=${k.id} stackId="a" fill=${k.color} stroke="#1c2740" strokeWidth=${1} radius=${i===cats.length-1?[0,5,5,0]:0} isAnimationActive=${false} style=${onPick?{cursor:'pointer'}:null} onClick=${onPick?d=>onPick(d.id):undefined}/>`)}<//><//>`;
+    ${cats.map((k,i)=>html`<${R.Bar} key=${k.id} dataKey=${k.id} name=${k.id} stackId="a" fill=${k.color} stroke="#090b10" strokeWidth=${1} radius=${0} isAnimationActive=${false} style=${onPick?{cursor:'pointer'}:null} onClick=${onPick?d=>onPick(d.id):undefined}/>`)}<//><//>`;
 }
 function Distribution({cities,codes,code,onCode}){
   const [tip,setTip]=useState(null);
@@ -635,7 +633,7 @@ function Distribution({cities,codes,code,onCode}){
   const x=v=>Math.max(0,Math.min(100,Math.log10(Math.max(1,v))/5*100));
   const at=(e,r)=>setTip({r,x:Math.min(e.clientX+16,innerWidth-336),y:Math.min(e.clientY+14,innerHeight-250)});
   return html`<div class="dist num" onPointerLeave=${()=>setTip(null)}><div class="axis"><span>Condition</span><span>Code</span><span class="ax sv">${['1','10','100','1K','10K','100K'].map(t=>html`<span key=${t}>${t}</span>`)}</span><span class="r">Median</span></div>
-    ${rows.map(r=>html`<button key=${r.m.code} class=${code===r.m.code?'on':''} onClick=${()=>onCode(r.m.code)} onPointerMove=${e=>at(e,r)} aria-label="${r.m.name}, ICD-10 ${r.m.code}, median ${int(r.med)} per 100,000"><span class="nm"><span class="dot" style=${{background:CAT[r.m.category].color}}/>${r.m.name}</span><${Code} c=${r.m.code}/><span class="sv"><svg class="st" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="13" y2="13" stroke=${GRID} vector-effect="non-scaling-stroke"/><rect x=${x(r.lo)} width=${Math.max(.4,x(r.hi)-x(r.lo))} y="7" height="12" fill=${CAT[r.m.category].color} opacity=".32"/><path d=${[...new Set(r.n.map(v=>x(v).toFixed(1)))].map(v=>`M${v} 8V18`).join('')} stroke=${CAT[r.m.category].color} opacity=".75" vector-effect="non-scaling-stroke"/><line x1=${x(r.med)} x2=${x(r.med)} y1="2" y2="24" stroke="#f8fafc" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></span><b class="r md">${int(r.med)}</b></button>`)}
+    ${rows.map(r=>html`<button key=${r.m.code} class=${code===r.m.code?'on':''} onClick=${()=>onCode(r.m.code)} onPointerMove=${e=>at(e,r)} aria-label="${r.m.name}, ICD-10 ${r.m.code}, median ${int(r.med)} per 100,000"><span class="nm"><span class="dot" style=${{background:CAT[r.m.category].color}}/>${r.m.name}</span><${Code} c=${r.m.code}/><span class="sv"><svg class="st" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="13" y2="13" stroke=${GRID} vector-effect="non-scaling-stroke"/><rect x=${x(r.lo)} width=${Math.max(.4,x(r.hi)-x(r.lo))} y="7" height="12" fill=${CAT[r.m.category].color} opacity=".32"/><path d=${[...new Set(r.n.map(v=>x(v).toFixed(1)))].map(v=>`M${v} 8V18`).join('')} stroke=${CAT[r.m.category].color} opacity=".75" vector-effect="non-scaling-stroke"/><line x1=${x(r.med)} x2=${x(r.med)} y1="2" y2="24" stroke="#f3f4f6" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></span><b class="r md">${int(r.med)}</b></button>`)}
     ${tip&&html`<div class="ctip float num" style=${{left:tip.x,top:tip.y}}><b>${tip.r.m.name}</b><${Code} c=${tip.r.m.code}/><p class="mute" style=${{margin:'8px 0'}}>${tip.r.m.chapter}</p><div class="row"><span>Median city</span><b>${int(tip.r.med)}</b></div><div class="row"><span>Middle 80% of cities</span><b>${int(tip.r.lo)}–${int(tip.r.hi)}</b></div><div class="row"><span>Highest, ${tip.r.max[1].name}</span><b>${int(tip.r.max[0])}</b></div><p class="mute" style=${{marginTop:8}}>${tip.r.src}</p></div>`}</div>`;
 }
 function Analytics({year,all,list,regional,codes,cat,code,label,metric,onOpen,onCode}){
@@ -647,11 +645,11 @@ function Analytics({year,all,list,regional,codes,cat,code,label,metric,onOpen,on
   const regions=REGIONS.map(r=>{const cs=all.filter(c=>c.region===r),pop=d3.sum(cs,c=>c.population);return {name:r,n:cs.length,lead:leads(cs),...Object.fromEntries(inCat.map(k=>{const t=d3.sum(cs,c=>val(c,k.codes,'total'));return [k.id,metric==='rate'?t/pop*1e5:t]}))}}).filter(r=>r.n).sort((a,b)=>d3.sum(inCat,k=>b[k.id]-a[k.id]));
   const ck=inCat.map(k=>[k.id,k.color]),unit=metric==='rate'?'per 100,000 residents':'estimated cases';
   return html`<div class="view"><div class="charts">
-    <section class="card box"><header><div><h2>Top cities compared</h2><p class="mute small">${label}, ${unit}. Select a bar to open the city.</p></div><div class="seg"><button aria-pressed=${end==='high'} onClick=${()=>setEnd('high')}>Highest</button><button aria-pressed=${end==='low'} onClick=${()=>setEnd('low')}>Lowest</button></div></header>
+    <section class="box"><header><div><h2>Top cities compared</h2><p class="mute small">${label}, ${unit}. Select a bar to open the city.</p></div><div class="seg"><button aria-pressed=${end==='high'} onClick=${()=>setEnd('high')}>Highest</button><button aria-pressed=${end==='low'} onClick=${()=>setEnd('low')}>Lowest</button></div></header>
       <${Keys} items=${ck}/>${bars.length?html`<${StackBars} data=${bars} cats=${inCat} metric=${metric} height=${bars.length*33+40} onPick=${onOpen}/>`:html`<${Empty} title="No cities to compare">Clear the search or pick another region.<//>`}</section>
-    <section class="card box"><header><div><h2>Regional burden by ICD-10 category</h2><p class="mute small">${label}. ${metric==='rate'?'Population-weighted rate per 100,000 across the cities tracked':'Estimated cases summed across the cities tracked'}</p></div></header>
+    <section class="box"><header><div><h2>Regional burden by ICD-10 category</h2><p class="mute small">${label}. ${metric==='rate'?'Population-weighted rate per 100,000 across the cities tracked':'Estimated cases summed across the cities tracked'}</p></div></header>
       <${Keys} items=${ck}/><${StackBars} data=${regions} cats=${inCat} metric=${metric} height=${regions.length*66+40}/></section></div>
-    <section class="card box"><header><div><h2>How widely each condition varies</h2><p class="mute small">Cases per 100,000 on a log scale. Each colored tick is a city, the shaded band holds the middle 80%, and the white line is the median. Select a row to filter by its code.</p></div></header>
+    <section class="box"><header><div><h2>How widely each condition varies</h2><p class="mute small">Cases per 100,000 on a log scale. Each colored tick is a city, the shaded band holds the middle 80%, and the white line is the median. Select a row to filter by its code.</p></div></header>
       ${regional.length?html`<${Distribution} cities=${regional} codes=${cat==='All'?[...ICD.keys()]:[...ICD.values()].filter(m=>m.category===cat).map(m=>m.code)} code=${code} onCode=${onCode}/>`:html`<${Empty} title="No cities here">Pick another region.<//>`}</section>
     <div class="charts"><${F.Scatter} ...${{list,codes,label}} onOpen=${onOpen}/><${F.Chapters} ...${{list,codes,label}} onCode=${onCode}/></div>
     <${F.AirScatter} ...${{list,year}} onOpen=${onOpen}/></div>`;
@@ -664,12 +662,12 @@ function Table({list,codes,metric,scale,label,median,pins,onPin,onExport,onOpen,
   const rows=useMemo(()=>list.map((c,i)=>{const t=topOf(c,codes),o=standout(c,median);return {c,rank:i+1,name:c.name,region:c.region,population:c.population,total:val(c,codes,'total'),rate:sum(c,codes),pm:c.pm25,change:move(c,codes),t,top:t?.condition_name||'',o:o?.x,odd:o?.x.condition_name||'',source:t?.source||''}}),[list,codes,median]);
   const hits=useMemo(()=>[...rows].sort((a,b)=>{const x=a[s.k],y=b[s.k];return x==null?1:y==null?-1:s.d*(typeof x==='string'?AZ(x,y):x-y)||a.rank-b.rank}),[rows,s.k,s.d]);
   const box=useRef(),pg=F.usePages(hits,()=>{if(box.current)box.current.scrollTop=0});
-  const cols=[['rank','Rank'],['name','City'],['region','Region'],['population','Population',1],['total','Est. cases',1],['rate','Rate per 100k',1],['pm','Air (PM2.5)',1],['change','Daily change',1],['top','Top condition'],['odd','Stands out for'],['source','Source']];
+  const cols=[['rank','Rank'],['name','City'],['region','Region'],['population','Population',1],['total','Est. cases',1],['rate','Rate per 100k',1],['pm',html`PM2.5, <span style=${{textTransform:'none'}}>µg/m³</span>`,1],['change','Daily change',1],['top','Top condition'],['odd','Stands out for'],['source','Source']];
   const cx=x=>x&&html`<div class="cx"><span>${x.condition_name}</span><${Code} c=${x.icd10_code} onPick=${onCode}/></div>`;
   return html`<div class="view"><p class="mute" aria-live="polite">${int(list.length)} ${list.length===1?'city':'cities'}, showing ${label}. “Stands out for” is the condition furthest above the middle city.</p>
     <div class="acts"><b>Export Filtered Data</b><button class="btn" disabled=${!hits.length} onClick=${()=>onExport('csv',hits.map(r=>r.c))}><${Icon} n="download"/>CSV</button><button class="btn" disabled=${!hits.length} onClick=${()=>onExport('json',hits.map(r=>r.c))}><${Icon} n="download"/>JSON</button><span class="mute small">${int(hits.length)} ${hits.length===1?'city':'cities'}, ${codes.length} ICD-10 ${codes.length===1?'code':'codes'}</span></div>
-    <div class="card">${hits.length?html`<div class="scroll" ref=${box} tabIndex="0" role="region" aria-label="City rankings"><table class="rank num"><thead><tr>${cols.map(([k,n,r])=>html`<th key=${k} class=${r?'r':''} aria-sort=${s.k===k?(s.d>0?'ascending':'descending'):undefined}><button onClick=${()=>setSort({k,d:s.k===k?-s.d:r?-1:1})}>${n}${s.k===k?(s.d>0?' ↑':' ↓'):''}</button></th>`)}</tr></thead>
-    <tbody>${pg.rows.map(r=>html`<tr key=${r.c.id} onClick=${()=>onOpen(r.c.id)}><td class="mute">${r.rank}</td><td><div class="pinrow"><${PinBtn} id=${r.c.id} name=${r.name} pins=${pins} onPin=${onPin}/><div><button class="nmb">${r.name}</button><div class="mute small">${flag(r.c.country)} ${r.c.country}</div></div></div></td><td>${r.region}</td><td class="r">${short(r.population)}</td><td class="r">${int(r.total)}</td><td class="r"><b>${int(r.rate)}</b><div><${Badge} t=${scale.tier(metric==='rate'?r.rate:r.total)} small/></div></td><td class="r"><${Air} v=${r.pm} note/></td><td class="r">${signed(r.change)}</td><td>${cx(r.t)}</td><td>${cx(r.o)}</td><td class="mute small">${r.source}</td></tr>`)}</tbody></table></div><${F.Pager} ...${pg}/>`:html`<${Empty} title="We could not find that one"><p>Try a city, a country, a condition such as asthma, or a code such as I25.</p><button class="btn" style=${{marginTop:14}} onClick=${clearQ}>Clear search and region</button><//>`}</div></div>`;
+    <div class="tablebox">${hits.length?html`<div class="scroll" ref=${box} tabIndex="0" role="region" aria-label="City rankings"><table class="rank num"><thead><tr>${cols.map(([k,n,r])=>html`<th key=${k} class=${r?'r':''} aria-sort=${s.k===k?(s.d>0?'ascending':'descending'):undefined}><button onClick=${()=>setSort({k,d:s.k===k?-s.d:r?-1:1})}>${n}${s.k===k?(s.d>0?' ↑':' ↓'):''}</button></th>`)}</tr></thead>
+    <tbody>${pg.rows.map(r=>html`<tr key=${r.c.id} onClick=${()=>onOpen(r.c.id)}><td class="mute">${r.rank}</td><td><div class="pinrow"><${PinBtn} id=${r.c.id} name=${r.name} pins=${pins} onPin=${onPin}/><div><button class="nmb">${r.name}</button><div class="mute small">${r.c.country}</div></div></div></td><td>${r.region}</td><td class="r">${short(r.population)}</td><td class="r">${int(r.total)}</td><td class="r"><b>${int(r.rate)}</b></td><td class="r">${+r.pm.toFixed(1)}</td><td class="r">${signed(r.change)}</td><td>${cx(r.t)}</td><td>${cx(r.o)}</td><td class="mute small">${r.source}</td></tr>`)}</tbody></table></div><${F.Pager} ...${pg}/>`:html`<${Empty} title="We could not find that one"><p>Try a city, a country, a condition such as asthma, or a code such as I25.</p><button class="btn" style=${{marginTop:14}} onClick=${clearQ}>Clear search and region</button><//>`}</div></div>`;
 }
 
 /* ---------- update modal ---------- */
@@ -706,14 +704,14 @@ function Modal({open,close,data,text,setText,onApply,onSim,onReset}){
 /* ---------- app ---------- */
 const S={times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,hydrate,record,flag,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
 const F=makeFeatures(S);
-const VIEWS=[['globe','globe','Globe'],['analytics','chart','Charts'],['rankings','list','Rankings']];
+const VIEWS=[['globe','globe','Globe'],['analytics','chart','Analysis'],['rankings','list','Index']];
 const viewOf=()=>{const h=location.hash.slice(1);return VIEWS.some(v=>v[0]===h)?h:null},wantsCompare=()=>location.hash==='#compare';
 // one-click starting points; "go" returns the filters, the look of the map and one sentence about what is on screen
 const STORIES=[
-  {id:'heart',icon:'❤️',name:'Cardiovascular Hotspots',cat:'Cardiovascular',map:'pins',arcs:false,text:r=>`${r} has the highest modeled cardiovascular rates. Taller, redder columns mean higher.`},
-  {id:'air',icon:'🫁',name:'Air Pollution & Asthma',code:'J45.909',map:'heat',arcs:false,text:()=>'Asthma is diagnosed more in richer places, so its heat does not simply follow dirty air.',act:'See the PM2.5 chart'},
-  {id:'sugar',icon:'🩸',name:'10-Year Diabetes Trend',code:'E11.9',map:'pins',arcs:false,play:true,text:()=>'Type 2 diabetes from 2015 to 2026. Earlier years are modeled, not records.'},
-  {id:'routes',icon:'🦟',name:'Global Infectious Routes',cat:'Infectious',map:'pins',arcs:true,spin:true,text:r=>`Infectious rates are highest in ${r}. Arcs are example travel links, not tracked spread.`}];
+  {id:'heart',name:'Cardiovascular Hotspots',cat:'Cardiovascular',map:'pins',arcs:false,text:r=>`${r} has the highest modeled cardiovascular rates. Taller, darker columns mean higher.`},
+  {id:'air',name:'Air Pollution & Asthma',code:'J45.909',map:'heat',arcs:false,text:()=>'Asthma is diagnosed more in richer places, so its heat does not simply follow dirty air.',act:'See the PM2.5 chart'},
+  {id:'sugar',name:'10-Year Diabetes Trend',code:'E11.9',map:'pins',arcs:false,play:true,text:()=>'Type 2 diabetes from 2015 to 2026. Earlier years are modeled, not records.'},
+  {id:'routes',name:'Global Infectious Routes',cat:'Infectious',map:'pins',arcs:true,spin:true,text:r=>`Infectious rates are highest in ${r}. Arcs are example travel links, not tracked spread.`}];
 const DEFAULT_PINS=['los angeles|united states','tokyo|japan','london|united kingdom'];
 function App({boot}){
   const [data,setData]=useState(load),link=useRef(null);link.current??=readLink(data.cities);const L=link.current; // what the address asked for
@@ -784,22 +782,23 @@ function App({boot}){
   const seeAir=()=>{go('analytics');setTimeout(()=>document.getElementById('air-scatter')?.scrollIntoView({behavior:still?'auto':'smooth',block:'center'}),350)};
   const filtered=cat!=='All'||code||region!=='All'||q,clearAll=()=>{setCat('All');setCode('');setRegion('All');setQ('');setSel(null)};
   const codeNote=code?`${ICD.get(code).chapter}${ICD.get(code).who!==code?`. WHO edition code: ${ICD.get(code).who}`:''}`:'';
+  const fld=(id,name,value,on,opts,title)=>html`<label class=${'fld'+(on.set?' set':'')} title=${title}><span class="lab">${name}</span><select id=${id} aria-label=${name} value=${value} onChange=${e=>on.fn(e.target.value)}>${opts}</select></label>`;
   const filters=html`<div class="filters" role="group" aria-label="Filters"><div class="frow">
-    <select id="category" class=${cat!=='All'?'set':''} aria-label="Category" value=${cat} onChange=${e=>{setCat(e.target.value);setCode('');if(qCodes)setQ('')}}><option value="All">All categories</option>${CATS.map(k=>html`<option key=${k.id}>${k.id}</option>`)}</select>
-    <select id="icd-ref" class=${code?'set':''} aria-label="ICD-10 code" title=${codeNote||undefined} value=${code} onChange=${e=>pickCode(e.target.value)}><option value="">All ICD-10 codes</option>${CATS.map(k=>html`<optgroup key=${k.id} label=${k.id}>${[...ICD.values()].filter(m=>m.category===k.id).map(m=>html`<option key=${m.code} value=${m.code}>${m.code}  ${m.name}</option>`)}</optgroup>`)}</select>
-    <select id="region" class=${region!=='All'?'set':''} aria-label="Region" value=${region} onChange=${e=>{setRegion(e.target.value);setSel(null)}}><option value="All">All regions</option>${REGIONS.map(r=>html`<option key=${r}>${r}</option>`)}</select>
-    <select id="metric" aria-label="Metric" value=${metric} onChange=${e=>setMetric(e.target.value)}><option value="rate">Rate per 100k</option><option value="total">Total cases</option></select>
-    ${view==='globe'&&html`<div class="seg proj" role="group" aria-label="Map type">${[['pins',webgl?'3D Pins':'Globe'],...(webgl?[['heat','3D Heatmap']]:[]),['flat','Flat']].map(([m,n])=>html`<button key=${m} aria-pressed=${map===m} onClick=${()=>setMap(m)}>${n}</button>`)}</div>`}
-    ${filtered&&html`<button class="fclear" id="clear-filters" onClick=${clearAll}><${Icon} n="x"/>Clear</button>`}
-    ${simOn&&html`<span class="fclear on num">Projection, ${short(gains.all)} prevented<button aria-label="Return to baseline data" onClick=${()=>setSimOn(false)}><${Icon} n="x"/></button></span>`}</div></div>`;
+    ${fld('category','Category',cat,{set:cat!=='All',fn:v=>{setCat(v);setCode('');if(qCodes)setQ('')}},html`<option value="All">All</option>${CATS.map(k=>html`<option key=${k.id}>${k.id}</option>`)}`)}
+    ${fld('icd-ref','ICD-10',code,{set:!!code,fn:pickCode},html`<option value="">All codes</option>${CATS.map(k=>html`<optgroup key=${k.id} label=${k.id}>${[...ICD.values()].filter(m=>m.category===k.id).map(m=>html`<option key=${m.code} value=${m.code}>${m.code}  ${m.name}</option>`)}</optgroup>`)}`,codeNote||undefined)}
+    ${fld('region','Region',region,{set:region!=='All',fn:v=>{setRegion(v);setSel(null)}},html`<option value="All">World</option>${REGIONS.map(r=>html`<option key=${r}>${r}</option>`)}`)}
+    ${fld('metric','Metric',metric,{fn:setMetric},html`<option value="rate">Rate per 100k</option><option value="total">Total cases</option>`)}
+    ${view==='globe'&&fld('view-mode','View mode',map,{fn:setMap},[['pins',webgl?'3D Pins':'Globe'],...(webgl?[['heat','3D Heatmap']]:[]),['flat','Flat Map']].map(([m,n])=>html`<option key=${m} value=${m}>${n}</option>`))}
+    ${simOn&&html`<span class="proj-on"><span class="lab">Projection</span><span class="fig">${short(gains.all)}</span> prevented<button class="link" aria-label="Return to baseline data" onClick=${()=>setSimOn(false)}>Turn off</button></span>`}
+    ${filtered&&html`<button class="link fclear" id="clear-filters" onClick=${clearAll}>Clear filters</button>`}</div></div>`;
   const time=html`<${F.Timeline} ...${{year,playing,play}} setYear=${y=>{setPlaying(false);setYear(y)}}/>`;
   const item=(id,ic,name,about,fn,extra)=>html`<button key=${id} id=${id} role="menuitem" onClick=${()=>{setMenu(false);fn()}}><${Icon} n=${ic}/><span><b>${name}</b><small>${about}</small></span>${extra}</button>`;
-  return html`<header class="top glass"><div class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#13233f" stroke="#2dd4bf" strokeWidth="2"/><path d="M4 16h6l3-7 5 14 3-7h7" fill="none" stroke="#f8fafc" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round"/></svg><h1>Global City Health <span>& Disease Monitor</span></h1></div>
-      <div class="find" onBlur=${e=>{if(!e.currentTarget.contains(e.relatedTarget))setSugg(false)}}><${Icon} n="search"/><input class="in" id="city-search" type="search" autocomplete="off" placeholder="Search 2,000+ cities, diseases, or ICD-10 codes..." aria-label="Search by city, country, condition or ICD-10 code" value=${q} onFocus=${()=>setSugg(true)} onChange=${e=>{setQ(e.target.value);setSugg(true);if(code)setCode('')}} onKeyDown=${enter}/>
+  return html`<header class="top"><div class="brand"><h1>Global City Health Monitor</h1><span class="lab">Est. 2026 • ICD-10</span></div>
+      <div class=${'find'+(q?' on':'')} onBlur=${e=>{if(!e.currentTarget.contains(e.relatedTarget))setSugg(false)}}><${Icon} n="search"/><input class="in" id="city-search" type="search" autocomplete="off" placeholder="Search 2,000+ cities, diseases or ICD-10 codes" aria-label="Search by city, country, condition or ICD-10 code" value=${q} onFocus=${()=>setSugg(true)} onChange=${e=>{setQ(e.target.value);setSugg(true);if(code)setCode('')}} onKeyDown=${enter}/>
           ${!q&&html`<kbd class="slash">/</kbd>`}${q&&html`<button class="clr" aria-label="Clear search" onClick=${()=>setQ('')}><${Icon} n="x"/></button>`}
-          ${sugg&&(found.codes.length>0||found.cities.length>0||miss)&&html`<div class="sugg">${miss&&html`<p>No city, condition or code matches “${q.trim()}”.</p>`}${found.codes.length>0&&html`<p>Conditions</p>${found.codes.slice(0,8).map(c=>html`<button key=${c} onClick=${()=>pickCode(c)}><${Code} c=${c}/><span>${ICD.get(c).name}</span></button>`)}`}${found.cities.length>0&&html`<p>Cities</p>${found.cities.slice(0,8).map(id=>{const c=all.find(c=>c.id===id);return html`<button key=${id} onClick=${()=>{setQ('');setSugg(false);openCity(id)}}><span>${flag(c.country)}</span><span>${c.name} <span class="mute small">${c.country}</span></span></button>`})}`}</div>`}</div>
-      <nav class="seg" aria-label="Views">${VIEWS.map(([id,ic,n])=>html`<button key=${id} aria-current=${view===id?'page':undefined} aria-label=${n} id=${'nav-'+id} onClick=${()=>go(id)}><${Icon} n=${ic}/><span>${n}</span></button>`)}</nav>
-      <div class="toolbox" onBlur=${e=>{if(menu&&e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}><button class="btn" id="tools-btn" aria-haspopup="menu" aria-expanded=${menu} onClick=${()=>setMenu(!menu)}>Tools<${Icon} n="down"/></button>
+          ${sugg&&(found.codes.length>0||found.cities.length>0||miss)&&html`<div class="sugg">${miss&&html`<p class="mute">No city, condition or code matches “${q.trim()}”.</p>`}${found.codes.length>0&&html`<p class="lab">Conditions</p>${found.codes.slice(0,8).map(c=>html`<button key=${c} onClick=${()=>pickCode(c)}><span>${ICD.get(c).name}</span><span class="cd">${c}</span></button>`)}`}${found.cities.length>0&&html`<p class="lab">Cities</p>${found.cities.slice(0,8).map(id=>{const c=all.find(c=>c.id===id);return html`<button key=${id} onClick=${()=>{setQ('');setSugg(false);openCity(id)}}><span>${c.name}</span><span class="mute small">${c.country}</span></button>`})}`}</div>`}</div>
+      <nav class="tabs" aria-label="Views">${VIEWS.map(([id,ic,n])=>html`<button key=${id} aria-current=${view===id?'page':undefined} id=${'nav-'+id} onClick=${()=>go(id)}>${n}</button>`)}
+      <div class="toolbox" onBlur=${e=>{if(menu&&e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}><button id="tools-btn" aria-haspopup="menu" aria-expanded=${menu} onClick=${()=>setMenu(!menu)}>Tools</button>
         ${menu&&html`<div class="menu" role="menu">
           ${item('sim-toggle','sliders','What-If Simulator','Test cleaner air, prevention and vaccines',()=>openPanel('sim'))}
           ${item('nav-compare','columns',`Compare Cities (${npin})`,'Up to four side by side',()=>openPanel('compare'),html`<kbd>C</kbd>`)}
@@ -807,18 +806,20 @@ function App({boot}){
           ${item('update','refresh','Update Data','Import, export or simulate a refresh',()=>setOpen(true))}<hr/>
           ${item('share','link','Copy Share Link','To exactly what you see now',()=>share())}
           ${item('tour','play','Take a 30-Second Tour','See where everything is',startTour)}
-          <p class="num" id="stamp">Last updated ${when(data.at)}<br/>${data.kind}${simOn?', projected':''}</p></div>`}</div></header>
+          <p id="stamp">Last updated ${when(data.at)}. ${data.kind}${simOn?', projected':''}.</p></div>`}</div></nav></header>
+    ${filters}
     <main class=${view==='globe'?'':'page'}>
     ${view==='globe'?html`<div class="hero ${city?'open':''} ${panel==='sim'?'left':''}">
         <${Globe} ...${{cities:regional,all,codes,metric,scale,sel,region,focus,label,map:webgl||map!=='heat'?map:'pins',cmd}} note=${codeNote} onReady=${setWebgl} onSel=${pickCity}/>
-        <div class="over">${filters}<div class="stories" role="group" aria-label="Insight stories"><div class="frow">${STORIES.map(t=>html`<button key=${t.id} class="story" id=${'story-'+t.id} aria-pressed=${telling?.id===t.id} onClick=${()=>tell(t)}><span aria-hidden="true">${t.icon}</span>${t.name}</button>`)}</div></div></div>
-        ${telling&&!city?html`<div class="caption" role="status"><p>${story.text}</p>${telling.act&&html`<button onClick=${seeAir}>${telling.act}</button>`}<button aria-label="Close story" onClick=${()=>setStory(null)}><${Icon} n="x"/></button></div>`:!list.length&&html`<div class="caption" role="status"><p>Nothing matches here.</p><button onClick=${clearAll}>Clear filters</button></div>`}
-        ${time}${city&&html`<${Side} ...${{city,list,all,codes,metric,scale,label,trendLabel,code,median}} year=${yearD} onShare=${share} onSel=${setSel} onCode=${pickCode} ...${{pins,onPin,simOn}} onBrief=${setBrief}/>`}
+        <section class="stories" aria-label="Stories"><p class="lab">Start with a question</p><ul>${STORIES.map(t=>html`<li key=${t.id}><button id=${'story-'+t.id} aria-pressed=${telling?.id===t.id} onClick=${()=>tell(t)}>${t.name}</button></li>`)}</ul>
+          ${telling&&!city?html`<div class="caption" role="status"><p>${story.text}</p>${telling.act&&html`<button class="link" onClick=${seeAir}>${telling.act}</button>`}</div>`:!list.length&&html`<div class="caption" role="status"><p>Nothing matches these filters.</p><button class="link" onClick=${clearAll}>Clear filters</button></div>`}</section>
+        ${city&&html`<${Side} ...${{city,list,all,codes,metric,scale,label,trendLabel,code,median}} updated=${data.at} year=${yearD} onShare=${share} onSel=${setSel} onCode=${pickCode} ...${{pins,onPin,simOn}} onBrief=${setBrief}/>`}
+        <div class="base">${time}<button class="link peek" onClick=${()=>document.getElementById('glance').scrollIntoView({behavior:still?'auto':'smooth'})}>Key figures<${Icon} n="down"/></button></div>
       </div>
-      <section class="page glance" id="glance"><button class="peek" onClick=${()=>document.getElementById('glance').scrollIntoView({behavior:still?'auto':'smooth'})}>At a glance<${Icon} n="down"/></button>
-        <dl class="kpis num"><div class="card"><dt>Cities shown</dt><dd>${int(list.length)} <small>of ${int(all.length)}</small></dd></div><div class="card"><dt>Residents covered</dt><dd>${short(pop)}</dd></div><div class="card"><dt>Estimated cases</dt><dd>${short(cases)}</dd></div><div class="card"><dt>Average rate per 100k</dt><dd>${pop?int(cases/pop*1e5):'–'} <small>weighted</small></dd></div></dl>
+      <section class="page glance" id="glance">
+        <dl class="kpis"><div><dt>Cities shown</dt><dd>${int(list.length)}<small>of ${int(all.length)}</small></dd></div><div><dt>Residents covered</dt><dd>${short(pop)}</dd></div><div><dt>Estimated cases</dt><dd>${short(cases)}</dd></div><div><dt>Average rate per 100,000</dt><dd>${pop?int(cases/pop*1e5):'–'}<small>weighted</small></dd></div></dl>
         <${TopList} ...${{list,codes,metric,scale,label,pins,onPin,clearQ}} onSel=${openCity}/></section>`
-    :html`${filters}${time}${code&&html`<p class="mute small codenote"><${Code} c=${code}/> ${codeNote}</p>`}`}
+    :html`${time}${code&&html`<p class="mute small codenote"><${Code} c=${code}/> ${codeNote}</p>`}`}
     ${view==='analytics'&&html`<${Analytics} ...${{all,list,regional,codes,cat,code,label,metric}} year=${yearD} onOpen=${openCity} onCode=${pickCode}/>`}
     ${view==='rankings'&&html`<${Table} ...${{list,codes,metric,scale,label,median,clearQ,pins,onPin}} onExport=${exportList} onOpen=${openCity} onCode=${pickCode}/>`}</main>
     ${panel==='sim'&&html`<${F.Slide} id="sim-panel" side="left" title="What-If Simulator" about="Move a slider and watch the globe, charts and rankings respond." close=${()=>setPanel(null)}><${F.Simulator} ...${{sim,setSim,label}} on=${simOn} setOn=${setSimOn} saved=${gains.all} byLever=${gains} count=${list.length}/><//>`}
