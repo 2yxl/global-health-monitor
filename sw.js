@@ -1,0 +1,89 @@
+// Global City Health & Disease Monitor: service worker
+// Your own files are network-first: always fresh online, last saved copy offline.
+// Pinned library versions and globe pictures never change, so they are cache-first.
+const VERSION = 'v1'; // change this to clear every visitor's saved copy
+const CACHE = 'ghm-' + VERSION;
+
+const CORE = [
+  '/', '/index.html', '/styles.css', '/data.js', '/features.js',
+  '/app.js', '/world.json', '/manifest.json', '/icon.svg'
+];
+
+// The app cannot start offline without these. Keep them the same as in index.html and app.js.
+const NPM = 'https://cdn.jsdelivr.net/npm/';
+const GLOBE = 'https://unpkg.com/three-globe@2.45.7/example/img/';
+const LIBS = [
+  NPM + 'react@18.3.1/umd/react.production.min.js',
+  NPM + 'react-dom@18.3.1/umd/react-dom.production.min.js',
+  NPM + 'prop-types@15.8.1/prop-types.min.js',
+  NPM + 'recharts@2.15.4/umd/Recharts.js',
+  NPM + 'd3@7.9.0/dist/d3.min.js',
+  NPM + 'topojson-client@3.1.0/dist/topojson-client.min.js',
+  NPM + 'htm@3.1.1/dist/htm.umd.js',
+  'https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js',
+  GLOBE + 'earth-blue-marble.jpg',
+  GLOBE + 'earth-topology.png',
+  GLOBE + 'earth-night.jpg',
+  GLOBE + 'night-sky.png'
+];
+const LIB_HOSTS = ['cdn.jsdelivr.net', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+
+const getLib = url => fetch(url, { mode: 'cors', credentials: 'omit' });
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(CORE.map(url => new Request(url, { cache: 'reload' })));
+    // one slow or failed library must not stop the install; it is saved the next time it loads
+    await Promise.allSettled(LIBS.map(async url => {
+      const res = await getLib(url);
+      if (res.ok) await cache.put(url, res);
+    }));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith('ghm-') && key !== CACHE) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+async function networkFirst(event) {
+  const { request } = event;
+  const page = request.mode === 'navigate';
+  const key = page ? '/' : new URL(request.url).pathname; // share links (?city=...) all use the same page
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetch(page ? request : new Request(request, { cache: 'no-cache' }));
+    if (res.ok && !res.redirected) event.waitUntil(cache.put(key, res.clone()));
+    if (res.status < 500) return res;
+    return (await cache.match(key)) || res;
+  } catch (err) {
+    const saved = await cache.match(key);
+    if (saved) return saved;
+    throw err;
+  }
+}
+
+async function cacheFirst(event) {
+  const { url } = event.request;
+  const cache = await caches.open(CACHE);
+  const saved = await cache.match(url);
+  if (saved) return saved;
+  const res = await getLib(url);
+  if (res.ok) event.waitUntil(cache.put(url, res.clone()));
+  return res;
+}
+
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin === self.location.origin) event.respondWith(networkFirst(event));
+  else if (LIB_HOSTS.includes(url.hostname)) event.respondWith(cacheFirst(event));
+  // anything else goes straight to the network
+});

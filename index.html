@@ -13,6 +13,13 @@
 <meta name="twitter:title" content="Global City Health &amp; Disease Monitor">
 <meta name="twitter:description" content="Explore modeled health trends for 650 world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
 <meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Health Monitor">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
@@ -30,4 +37,12 @@
 <script src="data.js"></script>
 <script src="features.js"></script>
 <script src="app.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+      .catch(err => console.warn('Offline support is unavailable:', err));
+  });
+}
+</script>
 </body></html>
