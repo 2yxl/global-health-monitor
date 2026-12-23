@@ -44,8 +44,8 @@ function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,o
   const picks=pins.map(id=>all.find(c=>c.id===id)).filter(Boolean),keys=picks.map((c,i)=>[c.name,HUES[i]]);
   const catCodes=useMemo(()=>Object.fromEntries(CATS.map(k=>[k.id,[...ICD.values()].filter(m=>m.category===k.id).map(m=>m.code)])),[data]);
   // thousands of options are built once, not on every slider move
-  const names=useMemo(()=>all.map(c=>({id:c.id,t:`${c.name}, ${c.country}`})).sort((a,b)=>AZ(a.t,b.t)),[data]),opts=useMemo(()=>names.filter(c=>!pins.includes(c.id)).map(c=>html`<option key=${c.id} value=${c.id}>${c.t}</option>`),[names,pins]);
-  const add=picks.length<MAX&&html`<select id="add-city" aria-label="Pin a city" value="" onChange=${e=>e.target.value&&setPins([...picks.map(c=>c.id),e.target.value])}><option value="">Pin a city</option>${opts}</select>`;
+  const names=useMemo(()=>all.map(c=>({id:c.id,t:`${c.name}, ${c.country}`})).sort((a,b)=>AZ(a.t,b.t)),[data]),opts=useMemo(()=>names.filter(c=>!pins.includes(c.id)).map(c=>({v:c.id,t:c.t})),[names,pins]);
+  const add=picks.length<MAX&&html`<${S.Pick} id="add-city" label="Pin a city" value="" find="Type a city or country" options=${opts} onChange=${v=>setPins([...picks.map(c=>c.id),v])}/>`;
   if(!picks.length)return html`<div class="view"><div><${Empty} title="No cities pinned yet"><p>Open a city and press Pin to Compare, or choose one here.</p><div style=${{marginTop:14}}>${add}</div><//></div></div>`;
   const narrow=codes.length<[...ICD.keys()].length&&codes.length>2;
   const axes=narrow?codes.map(k=>({name:k,full:ICD.get(k).name,cs:[k]})):CATS.map(k=>({name:k.id.replace('Neurological/','Neuro/'),full:k.id,cs:catCodes[k.id]}));

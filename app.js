@@ -132,6 +132,46 @@ async function copyText(t){
   try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch{return false}}
 const Empty=({title,children})=>html`<div class="none"><h3>${title}</h3><div>${children}</div></div>`;
 
+/* ---------- dropdown menu ----------
+   The system's own menus look different on every platform (white on Windows), so this one is drawn by the page.
+   options: [{v, t, g}] = value, text, optional group heading. "find" adds a filter box for very long lists.
+   Focus stays on the button, or in the filter box; aria-activedescendant tells screen readers which row is current. */
+const MOST=80; // rows drawn at once in a list with a filter box
+function Pick({id,label,value,options,onChange,on,title,find}){
+  const [open,setOpen]=useState(false),[at,setAt]=useState(0),[q,setQ]=useState(''),[box,setBox]=useState(null),btn=useRef(),pop=useRef(),list=useRef(),typed=useRef({s:'',t:0});
+  const rows=useMemo(()=>{if(!find||!open)return options;const s=fold(q);if(!s)return options.slice(0,MOST);const first=o=>fold(o.t).startsWith(s)?0:1;return options.filter(o=>tails(o.t).some(t=>t.startsWith(s))).sort((a,b)=>first(a)-first(b)).slice(0,MOST)},[options,q,find,open]);
+  const now=options.find(o=>o.v===value),shown=now?now.t:label;
+  const show=i=>{const k=options.findIndex(o=>o.v===value);setQ('');setAt(i??Math.max(0,find?0:k));setOpen(true)};
+  const hide=back=>{setOpen(false);setBox(null);if(back)btn.current?.focus({preventScroll:true})};
+  const choose=o=>{hide(true);if(o&&o.v!==value)onChange(o.v)};
+  // below the button, or above it when there is more room there; never past the edge of the screen
+  const place=()=>{const b=btn.current?.getBoundingClientRect(),m=pop.current;if(!b||!m)return;const w=Math.min(innerWidth-16,Math.max(b.width,m.offsetWidth)),under=innerHeight-b.bottom-12,over=b.top-12,up=under<220&&over>under;
+    setBox({left:Math.max(8,Math.min(b.left,innerWidth-w-8)),minWidth:b.width,maxHeight:Math.min(440,up?over:under),...(up?{bottom:innerHeight-b.top+4}:{top:b.bottom+4})})};
+  useLayoutEffect(()=>{if(!open)return;place();
+    const out=e=>{if(!pop.current?.contains(e.target)&&!btn.current?.contains(e.target))hide()},move=e=>{if(!pop.current?.contains(e.target))hide()};
+    document.addEventListener('pointerdown',out,true);document.addEventListener('scroll',move,true);addEventListener('resize',place);
+    return()=>{document.removeEventListener('pointerdown',out,true);document.removeEventListener('scroll',move,true);removeEventListener('resize',place)}},[open]);
+  useEffect(()=>{if(open&&box)list.current?.querySelector('[data-at]')?.scrollIntoView({block:'nearest'})},[open,at,!box]);
+  const step=n=>setAt(i=>Math.max(0,Math.min(rows.length-1,i+n)));
+  const key=e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key,letter=k.length===1&&k!==' ',mine=()=>{e.preventDefault();e.stopPropagation()}; // the page's own shortcuts must not fire from here
+    if(!open){if(['ArrowDown','ArrowUp','Enter',' '].includes(k)){mine();show()}else if(k==='Home'){mine();show(0)}else if(k==='End'){mine();show(options.length-1)}else if(letter&&!find){mine();const i=seek(k,-1);if(i>=0)show(i)}else if(letter)e.stopPropagation();return}
+    if(k==='Escape'){mine();hide(true)}else if(k==='Tab')hide();
+    else if(k==='ArrowDown'){mine();step(1)}else if(k==='ArrowUp'){mine();step(-1)}else if(k==='PageDown'){mine();step(8)}else if(k==='PageUp'){mine();step(-8)}
+    else if(k==='Enter'||k===' '&&!find){mine();choose(rows[at])}
+    else if(!find&&k==='Home'){mine();setAt(0)}else if(!find&&k==='End'){mine();setAt(rows.length-1)}
+    else if(letter){e.stopPropagation();if(!find){e.preventDefault();const i=seek(k,at);if(i>=0)setAt(i)}}};
+  // typing a few letters jumps to the row that starts with them; one letter again and again steps through its matches
+  const seek=(k,from)=>{const t=typed.current,n=Date.now();t.s=n-t.t>700?k:t.s+k;t.t=n;const s=fold(t.s),one=[...s].every(c=>c===s[0])?s[0]:s,start=one.length===1?from+1:Math.max(0,from),order=[...options.keys()].map(i=>(i+start)%options.length);return order.find(i=>tails(options[i].t).some(w=>w.startsWith(one)))??-1};
+  const groups=[];rows.forEach((o,i)=>{const g=groups[groups.length-1];g&&g.g===o.g?g.items.push([o,i]):groups.push({g:o.g,items:[[o,i]]})});
+  const row=([o,i])=>html`<div key=${o.v} id=${`${id}-${i}`} class="opt" role="option" aria-selected=${o.v===value} data-at=${i===at?'':undefined} onPointerMove=${()=>i!==at&&setAt(i)} onClick=${()=>choose(o)}><svg viewBox="0 0 12 12" aria-hidden="true">${o.v===value&&html`<path d="M2 6.5l2.8 3L10 2.8"/>`}</svg><span>${o.t}</span></div>`;
+  const aria={'aria-haspopup':'listbox','aria-expanded':open,'aria-controls':open?id+'-list':undefined,'aria-activedescendant':open&&rows[at]?`${id}-${at}`:undefined};
+  return html`<button ref=${btn} type="button" id=${id} class=${'pick'+(on?' set':'')} role="combobox" aria-label="${label}: ${shown}" title=${title||label} data-value=${value} ...${find?{...aria,'aria-activedescendant':undefined}:aria} onClick=${()=>open?hide():show()} onKeyDown=${key}><span>${shown}</span></button>
+    ${open&&ReactDOM.createPortal(html`<div ref=${pop} class="picklist" style=${{...box,visibility:box?'visible':'hidden'}}>
+      ${find&&html`<input class="in" type="text" autocomplete="off" spellcheck="false" placeholder=${find} aria-label=${find} role="combobox" aria-autocomplete="list" ...${aria} value=${q} ref=${el=>{if(el&&box&&!el.dataset.ready){el.dataset.ready=1;el.focus({preventScroll:true})}}} onChange=${e=>{setQ(e.target.value);setAt(0)}} onKeyDown=${key}/>`}
+      <div ref=${list} class="opts" id=${id+'-list'} role="listbox" aria-label=${label}>${groups.map((g,i)=>g.g?html`<div key=${g.g} role="group" aria-label=${g.g}><p aria-hidden="true">${g.g}</p>${g.items.map(row)}</div>`:html`<div key=${'x'+i} role="presentation">${g.items.map(row)}</div>`)}${!rows.length&&html`<p>No match</p>`}${find&&rows.length===MOST&&html`<p>Type to narrow the list</p>`}</div></div>`,document.body)}`;
+}
+
 /* ---------- globe ---------- */
 let WORLD=null;const worldReady=fetch('world.json').then(r=>r.json()).then(w=>{WORLD={land:topojson.feature(w,w.objects.land),countries:topojson.feature(w,w.objects.countries).features,borders:topojson.mesh(w,w.objects.countries,(a,b)=>a!==b)}}).catch(()=>{});
 const asideW=w=>w>1100?300:0; // the flat map keeps clear of the story list and legend
@@ -503,7 +543,7 @@ const TopList=({list,codes,metric,scale,label,onSel,pins,onPin,clearQ})=>html`<s
   ${list.length?html`<ol class="top10 num">${list.slice(0,10).map((c,i)=>{const v=val(c,codes,metric);return html`<li key=${c.id}><button class="hit" onClick=${()=>onSel(c.id)}><span class="mute fig">${i+1}</span><span>${c.name} <span class="mute small">${c.country}</span></span><span class="fig">${show(v,metric)}</span></button><${PinBtn} id=${c.id} name=${c.name} pins=${pins} onPin=${onPin}/></li>`})}</ol>`:html`<${Empty} title="No cities here"><p>Try another spelling, a country, or a code such as E11.</p><button class="btn" style=${{marginTop:14}} onClick=${clearQ}>Clear search and region</button><//>`}</section>`;
 function Side({city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,list,all,codes,metric,scale,label,onSel,onCode,code,median,updated}){
   const ref=useRef(),[more,setMore]=useState(false);useEffect(()=>{if(ref.current)ref.current.scrollTop=0;setMore(false)},[city.id]);
-  useEffect(()=>{const f=e=>e.key==='Escape'&&!document.querySelector('dialog[open],.tour,.menu,.sugg,.slide')&&onSel(null);addEventListener('keydown',f);return()=>removeEventListener('keydown',f)},[city.id]);
+  useEffect(()=>{const f=e=>e.key==='Escape'&&!document.querySelector('dialog[open],.tour,.menu,.sugg,.slide,.picklist')&&onSel(null);addEventListener('keydown',f);return()=>removeEventListener('keydown',f)},[city.id]);
   const rank=list.findIndex(c=>c.id===city.id)+1,v=val(city,codes,metric),set=new Set(codes),first=topOf(city,codes),air=airOf(city.pm25),pinned=pins.includes(city.id);
   const conds=[...city.conditions].sort((a,b)=>set.has(b.icd10_code)-set.has(a.icd10_code)||b.rate_per_100k-a.rate_per_100k),peak=conds.reduce((m,x)=>Math.max(m,x.rate_per_100k),1),odd=standout(city,median);
   const compare=()=>{const cat=CATS.map(k=>{const cs=[...ICD.values()].filter(m=>m.category===k.id).map(m=>m.code);return {...k,v:sum(city,cs),avg:d3.mean(all,c=>sum(c,cs))}}),max=d3.max(cat,k=>Math.max(k.v,k.avg))||1;
@@ -598,7 +638,7 @@ async function saveFile(filename,data,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3);return 'saved'}
 
 /* ---------- app ---------- */
-const S={times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,hydrate,record,flag,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
+const S={Pick,times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,hydrate,record,flag,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
 const F=makeFeatures(S);
 const VIEWS=[['globe','globe','Globe'],['analytics','chart','Analysis'],['rankings','list','Index']];
 const viewOf=()=>{const h=location.hash.slice(1);return VIEWS.some(v=>v[0]===h)?h:null},wantsCompare=()=>location.hash==='#compare';
@@ -676,13 +716,14 @@ function App({boot}){
   const seeAir=()=>{go('analytics');setTimeout(()=>document.getElementById('air-scatter')?.scrollIntoView({behavior:still?'auto':'smooth',block:'center'}),350)};
   const filtered=cat!=='All'||code||region!=='All'||q,clearAll=()=>{setCat('All');setCode('');setRegion('All');setQ('');setSel(null)};
   const codeNote=code?`${ICD.get(code).chapter}${ICD.get(code).who!==code?`. WHO edition code: ${ICD.get(code).who}`:''}`:'';
-  const fld=(id,name,value,on,opts,title)=>html`<select key=${id} id=${id} class=${on.set?'set':''} aria-label=${name} title=${title||name} value=${value} onChange=${e=>on.fn(e.target.value)}>${opts}</select>`;
+  const icdOptions=useMemo(()=>[{v:'',t:cat==='All'?'All ICD-10 Codes':`All ${cat.replace('Neurological/','Neuro/')} Codes`},...CATS.filter(k=>cat==='All'||k.id===cat).flatMap(k=>[...ICD.values()].filter(m=>m.category===k.id).map(m=>({v:m.code,t:`${m.code}  ${m.name}`,g:cat==='All'?k.id:undefined})))],[cat]);
+  const plainList=a=>a.map(([v,t])=>({v,t}));
   const filters=html`<div class="filters" role="group" aria-label="Filters"><div class="frow">
-    ${fld('category','Category',cat,{set:cat!=='All',fn:v=>{setCat(v);if(code&&v!=='All'&&ICD.get(code).category!==v)setCode('');if(qCodes)setQ('')}},html`<option value="All">All Categories</option>${CATS.map(k=>html`<option key=${k.id}>${k.id}</option>`)}`)}
-    ${fld('icd-ref','ICD-10',code,{set:!!code,fn:pickCode},html`<option value="">${cat==='All'?'All ICD-10 Codes':`All ${cat.replace('Neurological/','Neuro/')} Codes`}</option>${CATS.filter(k=>cat==='All'||k.id===cat).map(k=>{const list=[...ICD.values()].filter(m=>m.category===k.id).map(m=>html`<option key=${m.code} value=${m.code}>${m.code}  ${m.name}</option>`);return cat==='All'?html`<optgroup key=${k.id} label=${k.id}>${list}</optgroup>`:list})}`,codeNote||undefined)}
-    ${fld('region','Region',region,{set:region!=='All',fn:v=>{setRegion(v);setSel(null)}},html`<option value="All">All Regions</option>${REGIONS.map(r=>html`<option key=${r}>${r}</option>`)}`)}
-    ${fld('metric','Metric',metric,{fn:setMetric},html`<option value="rate">Rate per 100k</option><option value="total">Total cases</option>`)}
-    ${view==='globe'&&fld('view-mode','View mode',map,{fn:setMap},[['pins',webgl?'3D Pins':'Globe'],...(webgl?[['heat','3D Heatmap']]:[]),['flat','Flat Map']].map(([m,n])=>html`<option key=${m} value=${m}>${n}</option>`))}
+    <${Pick} id="category" label="Category" value=${cat} on=${cat!=='All'} options=${plainList([['All','All Categories'],...CATS.map(k=>[k.id,k.id])])} onChange=${v=>{setCat(v);if(code&&v!=='All'&&ICD.get(code).category!==v)setCode('');if(qCodes)setQ('')}}/>
+    <${Pick} id="icd-ref" label="ICD-10" value=${code} on=${!!code} title=${codeNote} options=${icdOptions} onChange=${pickCode}/>
+    <${Pick} id="region" label="Region" value=${region} on=${region!=='All'} options=${plainList([['All','All Regions'],...REGIONS.map(x=>[x,x])])} onChange=${v=>{setRegion(v);setSel(null)}}/>
+    <${Pick} id="metric" label="Metric" value=${metric} options=${plainList([['rate','Rate per 100k'],['total','Total cases']])} onChange=${setMetric}/>
+    ${view==='globe'&&html`<${Pick} id="view-mode" label="View mode" value=${map} options=${plainList([['pins',webgl?'3D Pins':'Globe'],...(webgl?[['heat','3D Heatmap']]:[]),['flat','Flat Map']])} onChange=${setMap}/>`}
     ${simOn&&html`<span class="proj-on"><span class="lab">Projection</span><span class="fig">${short(gains.all)}</span> prevented<button class="link" aria-label="Return to baseline data" onClick=${()=>setSimOn(false)}>Turn off</button></span>`}
     ${filtered&&html`<button class="link fclear" id="clear-filters" onClick=${clearAll}>Clear filters</button>`}</div></div>`;
   const time=html`<${F.Timeline} ...${{year,playing,play}} setYear=${y=>{setPlaying(false);setYear(y)}}/>`;
