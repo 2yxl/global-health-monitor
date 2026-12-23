@@ -1,17 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Global City Health & Disease Monitor</title>
-<meta name="claude:search" content="Interactive twilight-blue dashboard of modeled disease rates in 650 world cities with ICD-10 codes. Rotate a day or night satellite globe with city beacons, country shading and travel arcs, open a city's drawer, search by city, condition or code, pin four cities side by side, try a what-if prevention simulator, save views, export tables and city briefs, and paste JSON or CSV to add cities. Also: epidemiology dashboard, ICD-10 explorer, city health map, disease burden tracker.">
+<meta name="claude:search" content="Interactive twilight-blue dashboard of modeled disease rates in 650 world cities with ICD-10 codes. Rotate a 3D satellite Earth with glowing city beacons, open a city's drawer, search by city, condition or code, pin four cities side by side, try a what-if prevention simulator, save views, export tables and city briefs, and paste JSON or CSV to add cities. Also: epidemiology dashboard, ICD-10 explorer, city health map, disease burden tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
-<style>/* 3D globe and its toolbar */
-.globe3d{position:absolute;inset:0;z-index:0;isolation:isolate;border-radius:16px;overflow:hidden;cursor:grab}.globe3d:active{cursor:grabbing}
-.gbar{position:absolute;left:14px;top:14px;right:72px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none;z-index:2}.gbar .seg{background:#141e33e0;pointer-events:auto}
-.g-name{pointer-events:none!important}.g-name span{display:block;transform:translate(calc(50% + 9px),0);font:600 13px/1 Figtree,system-ui,sans-serif;color:#fdf8f0;text-shadow:0 0 3px #0b1220,0 0 3px #0b1220,0 1px 5px #0b1220;white-space:nowrap}
-.tools,.legend{z-index:2}.legend p{margin-top:6px;font-size:13px;line-height:1.35}
-@media(max-width:560px){.gbar .seg button{padding:0 9px;font-size:14px}.legend p{display:none}}
-</style>
 </head><body>
 <div id="root"><header class="top"><div class="brand"><h1>Global City Health & Disease Monitor</h1><p>Explore global public health trends, compare chronic and infectious conditions across world cities, and inspect official ICD-10 classifications.</p></div></header>
 <div class="page" id="boot" role="status" aria-label="Loading the globe and charts"><div class="card sk" style="height:120px"></div><div class="work"><div class="card sk ball"><i></i></div><div class="card sk"></div></div></div></div>
