@@ -10,33 +10,24 @@ const CAT=Object.fromEntries(CATS.map(c=>[c.id,c])),CATI=Object.fromEntries(CATS
 // WHO ICD-10 chapters by first letter; D, H, U and others are resolved in chapterOf
 const CHAPTERS=[['A00','B99','I','Certain infectious and parasitic diseases'],['C00','D48','II','Neoplasms'],['D50','D89','III','Diseases of the blood and blood-forming organs and certain disorders involving the immune mechanism'],['E00','E90','IV','Endocrine, nutritional and metabolic diseases'],['F00','F99','V','Mental and behavioural disorders'],['G00','G99','VI','Diseases of the nervous system'],['H00','H59','VII','Diseases of the eye and adnexa'],['H60','H95','VIII','Diseases of the ear and mastoid process'],['I00','I99','IX','Diseases of the circulatory system'],['J00','J99','X','Diseases of the respiratory system'],['K00','K93','XI','Diseases of the digestive system'],['L00','L99','XII','Diseases of the skin and subcutaneous tissue'],['M00','M99','XIII','Diseases of the musculoskeletal system and connective tissue'],['N00','N99','XIV','Diseases of the genitourinary system'],['O00','O99','XV','Pregnancy, childbirth and the puerperium'],['P00','P96','XVI','Certain conditions originating in the perinatal period'],['Q00','Q99','XVII','Congenital malformations, deformations and chromosomal abnormalities'],['R00','R99','XVIII','Symptoms, signs and abnormal clinical and laboratory findings, not elsewhere classified'],['S00','T98','XIX','Injury, poisoning and certain other consequences of external causes'],['V01','Y98','XX','External causes of morbidity and mortality'],['Z00','Z99','XXI','Factors influencing health status and contact with health services'],['U00','U99','XXII','Codes for special purposes']];
 const chapterOf=code=>{const k=code.slice(0,3),c=CHAPTERS.find(c=>k>=c[0]&&k<=c[1]);return c?`Chapter ${c[2]}: ${c[3]} (${c[0]}–${c[1]})`:'Unclassified'};
-const catOfCode=code=>({A:'Infectious',B:'Infectious',E:'Metabolic',F:'Neurological/Mental Health',G:'Neurological/Mental Health',I:'Cardiovascular',J:'Respiratory'})[code[0]]||null;
 const ICD=new Map(); // code -> meta
 const addCode=(code,who,name,category,kind,ref,words='')=>ICD.set(code,{code,who,name,category,yearly:kind==='y',ref,words,chapter:chapterOf(code)});
 ICD_ROWS.split('\n').forEach(l=>addCode(...l.split('|')));
-const BUILT_IN=[...ICD.keys()];
-// custom codes stay listed only while some city uses them (undo and reset included)
-const CUSTOM=new Map();
-const syncCodes=cities=>{for(const [k,m] of ICD)if(!BUILT_IN.includes(k)){CUSTOM.set(k,m);if(!cities.some(c=>c.by[k]))ICD.delete(k)}for(const [k,m] of CUSTOM)if(!ICD.has(k)&&cities.some(c=>c.by[k]))ICD.set(k,m)};
 
 const REGIONS=['Africa','Asia','Europe','North America','South America','Oceania'];
 const CENTER={All:[20,18],Africa:[18,4],Asia:[95,22],Europe:[14,50],'North America':[-95,35],'South America':[-62,-18],Oceania:[150,-30]};
-const GRID='rgba(255,255,255,.08)',MUTE='#9ca3af',KEY='gchdm-v2',NOW=2026,FIRST=2015,SITE='https://globalhealthmonitor.org';
+const GRID='rgba(255,255,255,.08)',MUTE='#9ca3af',NOW=2026,FIRST=2015,SITE='https://globalhealthmonitor.org';
 const ICONS={
 globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
 chart:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
 list:'<path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>',
-refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
 download:'<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
 x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',search:'<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
-clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',minus:'<path d="M5 12h14"/>',
+plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',minus:'<path d="M5 12h14"/>',
 reset:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
 play:'<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
 pause:'<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
-upload:'<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
-check:'<path d="M20 6 9 17l-5-5"/>',alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
-copy:'<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
-undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/>',
+check:'<path d="M20 6 9 17l-5-5"/>',copy:'<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
 pin:'<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
 link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
 bookmark:'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
@@ -47,15 +38,14 @@ thumb:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0
 moon:'<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
 sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
 route:'<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
-down:'<path d="m6 9 6 6 6-6"/>',
-flask:'<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/>'}; // Lucide (ISC)
+down:'<path d="m6 9 6 6 6-6"/>'}; // Lucide (ISC)
 const Icon=({n})=>html`<svg class="i" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML=${{__html:ICONS[n]}}/>`;
 
 /* ---------- formatting ---------- */
 const int=n=>n>0&&n<10?String(+n.toFixed(1)):Math.round(n).toLocaleString('en-US');
 const short=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(n>=1e8?0:1)+'M':n>=1e4?Math.round(n/1e3)+'K':int(n);
 const tick=n=>d3.format('.3~s')(n).replace('k','K').replace('G','B');
-const when=t=>new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+const when=t=>isNaN(new Date(t))?'date not available':new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
 const signed=p=>p==null?'–':Math.abs(p)<.005?'0.00%':(p>0?'+':'−')+Math.abs(p).toFixed(2)+'%';
 const times=k=>k>100?'more than 100':k>=10?String(Math.round(k)):k.toFixed(1);
 const show=(v,m)=>m==='rate'?int(v):short(v);
@@ -82,16 +72,14 @@ const growth=(region,category)=>(TRENDS[region]||TRENDS.Asia)[CATI[category]]||0
 // modeled day-to-day drift: the yearly trend spread over a year, plus flu season
 const drift=(code,region,lat)=>{const m=ICD.get(code);return +(growth(region,m.category)/365+(code==='J11.1'?(lat>20?.6:lat<-20?-.4:.05):0)).toFixed(3)};
 
-let BASE=null;const CORE=new Set(); // CORE: the cities set by hand (each country's first line); the rest were added by expand_cities.py
+let BASE=null;
 function baseCities(){
   if(BASE)return BASE;const K={};
   COUNTRY_ROWS.split('\n').forEach(l=>{const [n,,region,pf,inf]=l.split('|');K[n]={region,pf:PROFILES[pf],inf:inf.split(',').map(Number)}});
   const INF=['A15.0','B20','B18.1','B18.2','B50.9','A90'];
   return BASE=CITY_ROWS.split('\n').flatMap(l=>{const i=l.indexOf(':'),country=l.slice(0,i),k=K[country];
-    const core=!K[country].seen;K[country].seen=true;
     return l.slice(i+1).split(';').map(s=>{const [name,lat,lng,pop,...f]=s.split(','),mult=f.slice(0,4).map(Number),id=idOf(name,country),pm25=f[4]===undefined?undefined:+f[4],population=Math.round(pop*1e6);
       const raw={...Object.fromEntries(PROFILE_CODES.map((c,j)=>[c,k.pf[j]])),...Object.fromEntries(INF.map((c,j)=>[c,k.inf[j]]))};
-      if(core)CORE.add(id);
       return hydrate({id,name,country,region:k.region,lat:+lat,lng:+lng,population,pm25},
         Object.entries(raw).map(([c,r])=>{const m=ICD.get(c),j=CATI[m.category];return record(c,rnd(r*(mult[j]??1)),population,drift(c,k.region,+lat),'Modeled (ref. '+m.ref+')')}))})});
 }
@@ -99,131 +87,13 @@ function baseCities(){
 const atYear=(cities,year)=>year>=NOW?cities:cities.map(c=>{const k=CATS.map(x=>(1+growth(c.region,x.id)/100)**(NOW-year)),y=hydrate(c,c.conditions.map(x=>record(x.icd10_code,rnd(x.rate_per_100k/k[CATI[x.category]]),c.population,null,`Back-cast to ${year} from: ${x.source}`)));y.base=c;return y});
 // today's version of a city, whatever year or projection is on screen
 const today=c=>c.base||c.orig?.base||c.orig||c;
-const snap=(cities,at)=>({at,r:Object.fromEntries(cities.map(c=>[c.id,Object.fromEntries(c.conditions.map(x=>[x.icd10_code,x.rate_per_100k]))]))});
-const baseline=()=>{const cities=baseCities();return {cities,at:BASELINE_AT,kind:'Modeled baseline',log:[snap(cities,BASELINE_AT)]}};
-const commit=(d,cities,at,kind)=>({cities,at,kind,log:[...d.log,snap(cities,at)].slice(-12)});
-function simulate(d){
-  const n=d3.randomNormal();
-  return d.cities.map(c=>hydrate(c,c.conditions.map(x=>{const y=ICD.get(x.icd10_code).yearly,m=y?6:1.5;const p=Math.max(-m,Math.min(m,n()*(y?2.2:.45))),r=+(x.rate_per_100k*(1+p/100)).toFixed(1);
-    return record(x.icd10_code,r,c.population,+p.toFixed(2),'Simulated, not real data')})));
-}
+const dataset=()=>({cities:baseCities(),at:BASELINE_AT,kind:'Modeled baseline'});
 
-/* ---------- import and export ---------- */
-const KEYS={name:/^(city|name|cityname)$/,country:/^country/,region:/^(region|continent)$/,lat:/^lat/,lng:/^(lng|lon)/,population:/^pop/,pm25:/^pm2?5/,code:/^(icd|code$)/,cname:/^condition(name)?$/,category:/^(category|diseasecategory)$/,rate:/^(rate|rateper100k)/,cases:/^(cases|totalcases)/,chg:/^(dailychange|change)/,source:/^source/,chapter:/chapter/};
-const pick=raw=>{const o={};for(const [k,v] of Object.entries(raw||{})){if(v===''||v==null)continue;const s=fold(k).replace(/[^a-z0-9]/g,'');const f=KEYS.chapter.test(s)?null:Object.keys(KEYS).find(f=>KEYS[f].test(s));if(f&&!(f in o))o[f]=typeof v==='string'?v.trim():v}return o};
-const numOf=v=>typeof v==='number'?v:Number(String(v).replace(/[,%]/g,''));
+/* ---------- codes, cities and files ---------- */
 const cleanCode=v=>{let c=String(v).toUpperCase().replace(/^ICD-?10(-CM)?:?\s*/,'').replace(/\s/g,'');if(/^[A-Z]\d[0-9A-Z][0-9A-Z]+$/.test(c))c=c.slice(0,3)+'.'+c.slice(3);if(ICD.has(c))return c;for(const m of ICD.values())if(m.who===c)return m.code;return c};
-const OLD=['cardiovascular','respiratory','diabetes','infectious'],OLDCAT=['Cardiovascular','Respiratory','Metabolic','Infectious'];
-function parseData(text,current,replace){
-  const t=text.trim();if(!t)return null;let rows,at=null;const errs=[];
-  try{
-    if(/^[\[{]/.test(t)){const j=JSON.parse(t);rows=Array.isArray(j)?j:j.cities;at=j.updatedAt;if(!Array.isArray(rows))return {fatal:'The JSON needs a "cities" list, or to be a list of cities itself.'}}
-    else{
-      const csv=(t.split('\n')[0].includes('\t')?d3.tsvParse:d3.csvParse)(t);
-      if(!('name' in pick(Object.fromEntries(csv.columns.map(c=>[c,1])))))return {fatal:'The first CSV line needs column names, including "city" and "icd10_code".'};
-      const g=new Map();csv.forEach((r,i)=>{const p=pick(r),k=fold(p.name||'row '+i)+'|'+fold(p.country||'');if(!g.has(k))g.set(k,{...r,conditions:[]});if(p.code||p.cname)g.get(k).conditions.push(r)});rows=[...g.values()]}
-  }catch(e){return {fatal:'That is not valid JSON: '+e.message}}
-  if(!rows.length)return {fatal:'No cities found.'};
-  const byId=new Map(current.map(c=>[c.id,c])),out=new Map(),fresh=new Map();let updated=0,added=0,skipped=0;
-  rows.forEach((raw,i)=>{
-    const {conditions:rawConds,...top}=raw||{},p=pick(top),tag=p.name?String(p.name):'Item '+(i+1),bad=m=>errs.push(`${tag}: ${m}`);
-    if(!p.name)return bad('missing city name');
-    p.name=String(p.name);let old;
-    if(p.country){p.country=String(p.country);old=byId.get(idOf(p.name,p.country))}
-    else{const m=current.filter(c=>fold(c.name)===fold(p.name));if(m.length>1)return bad('add a country, because several cities share this name');old=m[0]}
-    for(const f of ['lat','lng','population'])if(f in p){const n=numOf(p[f]);if(!Number.isFinite(n))return bad(f+' is not a number');if(f==='lat'&&Math.abs(n)>90||f==='lng'&&Math.abs(n)>180)return bad(f+' is out of range');if(f==='population'&&n<1000)return bad('population must be a count of people, not millions');p[f]=n}
-    if('pm25' in p){const n=numOf(p.pm25);if(!Number.isFinite(n)||n<0||n>500)return bad('pm25 must be from 0 to 500');p.pm25=n}
-    if(p.region){const g=REGIONS.find(x=>fold(x)===fold(p.region));if(!g)return bad('region must be one of '+REGIONS.join(', '));p.region=g}
-    if(!old){const miss=['country','region','lat','lng','population'].filter(f=>!(f in p));if(miss.length)return bad('new city is missing '+miss.join(', '))}
-    const id=old?.id||idOf(p.name,p.country);if(out.has(id))return bad('appears twice, first entry kept');
-    const base={id,name:old?.name||p.name,country:old?.country||p.country,region:p.region||old.region,lat:p.lat??old.lat,lng:p.lng??old.lng,population:p.population??old.population,pm25:p.pm25??old?.pm25};
-    const by=new Map((old?.conditions||[]).map(x=>[x.icd10_code,record(x.icd10_code,x.rate_per_100k,base.population,x.daily_change_pct,x.source)]));
-    // older four-category files: shape the regional average to the category rates given
-    if(!Array.isArray(rawConds)&&OLD.some(k=>k in top)){
-      if(old&&/^Modeled estimate/.test(top.source||'')){skipped++;return}
-      const peers=baseCities().filter(c=>CORE.has(c.id)&&c.region===base.region); // LEGACY averages belong to these cities
-      BUILT_IN.forEach(code=>{const m=ICD.get(code),j=OLDCAT.indexOf(m.category),k=j<0||!(OLD[j] in top)?1:numOf(top[OLD[j]])/LEGACY[base.region][j];
-        if(Number.isFinite(k)&&k>=0&&(j<0?!old:OLD[j] in top||!old))by.set(code,record(code,rnd(d3.mean(peers,c=>c.by[code].rate_per_100k)*k),base.population,drift(code,base.region,base.lat),'Converted from a four-category file'))});
-    }else{
-      const seen=new Set();let ok=0;
-      (Array.isArray(rawConds)?rawConds:[]).forEach((rc,j)=>{
-        const q=pick(rc),no=m=>bad(`condition ${q.code||q.cname||j+1} ${m}`);let code=q.code?cleanCode(q.code):null;
-        if(!code&&q.cname)code=[...ICD.values()].find(m=>fold(m.name)===fold(q.cname))?.code;
-        if(!code)return no('needs an icd10_code');
-        if(!/^[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?$/.test(code))return no('is not a valid ICD-10 code format');
-        if(seen.has(code))return no('is listed twice, first kept');
-        let rate='rate' in q?numOf(q.rate):'cases' in q?numOf(q.cases)/base.population*1e5:NaN;
-        if(!Number.isFinite(rate)||rate<0||rate>1e5)return no('needs rate_per_100k from 0 to 100,000, or cases_total');
-        if(!ICD.has(code)&&!fresh.has(code)){
-          const cat=CATS.find(k=>q.category&&(fold(k.id)===fold(q.category)||fold(k.id).startsWith(fold(q.category).slice(0,5))))?.id||catOfCode(code);
-          if(!q.cname)return no('is new here and needs a condition_name');if(!cat)return no('is new here and needs one of the five categories');
-          fresh.set(code,[code,code,String(q.cname),cat,'p',String(q.source||'Your data'),''])}
-        seen.add(code);ok++;rate=+rate.toFixed(2);
-        const was=by.get(code)?.rate_per_100k,chg='chg' in q&&Number.isFinite(numOf(q.chg))?numOf(q.chg):was?+((rate/was-1)*100).toFixed(2):null;
-        by.set(code,{code,rate,chg,src:String(q.source||p.source||'Your data')});
-      });
-      if(old&&!ok&&!['lat','lng','population','region','pm25'].some(f=>f in p&&p[f]!==old[f]))return bad('nothing to change');
-      if(!old&&!ok)return bad('new city needs a conditions list with at least one ICD-10 record');
-      if(!old&&ok<8)errs.push(`${tag}: only ${ok} conditions, so its overall burden will read low`);
-    }
-    out.set(id,{base,by});old?updated++:added++;
-  });
-  if(!out.size)return skipped?{fatal:`All ${skipped} cities in this older file are already built in, with fuller ICD-10 detail. Nothing to add.`}:{fatal:'No usable cities.',errs};
-  const build=()=>{fresh.forEach(a=>ICD.has(a[0])||addCode(...a));
-    const done=new Map([...out].map(([id,{base,by}])=>[id,hydrate(base,[...by.values()].map(x=>x.icd10_code?x:record(x.code,x.rate,base.population,x.chg,x.src)))]));
-    return replace?[...done.values()]:[...current.map(c=>done.get(c.id)||c),...[...done].filter(([id])=>!byId.has(id)).map(x=>x[1])]};
-  const d=at?new Date(at):null;
-  return {build,updated,added,errs,codes:fresh.size,total:replace?out.size:current.length+added,at:d&&!isNaN(d)&&d<=new Date(Date.now()+864e5)?d.toISOString():null};
-}
 const plain=c=>({city:c.name,country:c.country,region:c.region,lat:c.lat,lng:c.lng,population:c.population,pm25:c.pm25,conditions:c.conditions});
 const jsonOf=(cities,at)=>JSON.stringify({schema:'city-health-icd10/2',updatedAt:at||new Date().toISOString(),cities},null,2);
 const csvOf=cs=>d3.csvFormat(cs.flatMap(c=>c.conditions.map(x=>({city:c.name,country:c.country,region:c.region,lat:c.lat,lng:c.lng,population:c.population,pm25:c.pm25,...x}))));
-const templateCities=()=>['new york|united states','lagos|nigeria'].map(id=>baseCities().find(c=>c.id===id));
-function sampleUpdate(cities){
-  const have=new Set(cities.map(c=>c.id)),base=baseCities(),src='Sample update, not real data';
-  const news=[['Akureyri','Iceland','Europe',65.68,-18.1,20000,'Reykjavik'],['Huye','Rwanda','Africa',-2.6,29.74,60000,'Kigali'],['Lautoka','Fiji','Oceania',-17.61,177.45,70000,'Suva']];
-  const conds=(from,pop,f)=>from.conditions.map((x,i)=>record(x.icd10_code,rnd(x.rate_per_100k*(1+f*Math.sin(i*2.4))),pop,x.daily_change_pct,src));
-  const small=['London','Tokyo','Nairobi'].map(n=>cities.find(c=>c.name===n)).filter(Boolean).map(c=>({...plain(c),conditions:c.conditions.filter(x=>/J11|A09/.test(x.icd10_code)).map(x=>{const r=+(x.rate_per_100k*1.04).toFixed(1);return record(x.icd10_code,r,c.population,4,src)})}));
-  return jsonOf([...news.filter(n=>!have.has(idOf(n[0],n[1]))).map(([city,country,region,lat,lng,population,like])=>({city,country,region,lat,lng,population,conditions:conds(base.find(c=>c.name===like),population,.08)})),...small]);
-}
-
-/* ---------- storage: one browser only ---------- */
-// 2,000+ cities with 22 conditions each would overflow a browser's storage, so only what differs from the built-in data is kept.
-const packAs=(d,log)=>{
-  const base=new Map(baseCities().map(c=>[c.id,c])),codes=[...ICD.keys()],at=new Map(codes.map((k,i)=>[k,i])),src=[],srcAt=new Map(),have=new Set(d.cities.map(c=>c.id));
-  const si=t=>{if(!srcAt.has(t)){srcAt.set(t,src.length);src.push(t)}return srcAt.get(t)};
-  const row=x=>[at.get(x.icd10_code),x.rate_per_100k,x.daily_change_pct,si(x.source)],same=(x,y)=>y&&x.rate_per_100k===y.rate_per_100k&&x.daily_change_pct===y.daily_change_pct&&x.source===y.source;
-  const cities=[];for(const c of d.cities){const b=base.get(c.id);
-    if(!b){const {conditions,by,...m}=c;cities.push({m,c:c.conditions.flatMap(row)});continue}
-    const m={};for(const k of ['region','lat','lng','population','pm25'])if(c[k]!==b[k])m[k]=c[k];
-    const ch=c.conditions.filter(x=>!same(x,b.by[x.icd10_code])).flatMap(row);if(ch.length||Object.keys(m).length)cities.push({id:c.id,m,c:ch})}
-  const snaps=log.map(({at:t,r})=>({at:t,r:Object.fromEntries(Object.entries(r).map(([id,o])=>{const b=base.get(id);return [id,b&&codes.every(k=>o[k]===b.by[k]?.rate_per_100k)?0:codes.map(k=>o[k]??null)]}))}));
-  return {v:3,built:base.size,at:d.at,kind:d.kind,keys:codes,src,log:snaps,codes:[...ICD.values()].filter(m=>!BUILT_IN.includes(m.code)).map(m=>[m.code,m.who,m.name,m.category,m.yearly?'y':'p',m.ref,m.words]),drop:[...base.keys()].filter(id=>!have.has(id)),cities}};
-function unpack(p){
-  p.codes.forEach(a=>addCode(...a));const base=baseCities(),byId=new Map(base.map(c=>[c.id,c])),drop=new Set(p.drop),out=new Map(base.filter(c=>!drop.has(c.id)).map(c=>[c.id,c]));
-  const rows=(a,pop)=>d3.range(0,a.length,4).map(i=>record(p.keys[a[i]],a[i+1],pop,a[i+2],p.src[a[i+3]]));
-  for(const {id,m,c} of p.cities){if(!id){out.set(m.id,hydrate(m,rows(c,m.population)));continue}
-    const b=byId.get(id);if(!b)continue;const n={...b,...m},by={...b.by};if(n.population!==b.population)for(const k in by)by[k]={...by[k],cases_total:Math.round(by[k].rate_per_100k*n.population/1e5)};
-    for(const x of rows(c,n.population))by[x.icd10_code]=x;out.set(id,hydrate(n,Object.values(by)))}
-  const log=p.log.map(({at,r})=>({at,r:Object.fromEntries(Object.entries(r).map(([id,a])=>[id,a?Object.fromEntries(p.keys.map((k,i)=>[k,a[i]]).filter(x=>x[1]!=null)):Object.fromEntries((byId.get(id)?.conditions||[]).map(x=>[x.icd10_code,x.rate_per_100k]))]))}));
-  return {at:p.at,kind:p.kind,log,cities:[...out.values()]}}
-// the newest history that fits is kept; the city data itself always goes first
-const save=d=>{for(const n of [12,4,1,0])try{localStorage.setItem(KEY,JSON.stringify(packAs(d,n?d.log.slice(-n):[])));return true}catch{}return false};
-function load(){
-  try{const p=JSON.parse(localStorage.getItem(KEY));if(p?.v===3)return p.kind==='Modeled baseline'?baseline():unpack(p);
-    if(p?.v===2&&p.cities.length){ // saved by an earlier version of this page
-    const base=baseCities(),grown=p.built!==base.length;if(grown&&p.kind==='Modeled baseline')return baseline();
-    p.codes.forEach(a=>addCode(...a));const own=new Map(base.map(c=>[c.id,c.pm25])),cities=p.cities.map(b=>hydrate({...b,pm25:b.pm25??own.get(b.id)},b.c.map(([k,r,g,s])=>record(k,r,b.population,g,s))));
-    // saved before the built-in list grew: add the new cities, unless the saved set had replaced the original 148
-    if(grown){const have=new Set(cities.map(c=>c.id));if(base.filter(c=>have.has(c.id)).length>=148)cities.push(...base.filter(c=>!have.has(c.id)))}
-    return {at:p.at,kind:p.kind,log:p.log,cities}}}catch{}
-  const d=baseline();
-  try{ // carry over cities or edits saved by the first version of this page
-    const o=JSON.parse(localStorage.getItem('gchdm-v1')),mine=o?.cities?.filter(c=>!/^(Modeled|Simulated)/.test(c.source));
-    if(mine?.length){const r=parseData(JSON.stringify(mine.map(c=>({city:c.name,country:c.country,region:c.region,lat:c.lat,lng:c.lng,population:c.population,...c.rates}))),d.cities,false);if(r?.build){const n=commit(d,r.build(),o.at,'Your data');save(n);return n}}
-  }catch{}
-  return d;
-}
 
 /* ---------- search ---------- */
 // every name is folded once, as the word endings a search can start from: 'new york' and 'york'
@@ -670,7 +540,7 @@ function Table({list,codes,metric,scale,label,median,pins,onPin,onExport,onOpen,
     <tbody>${pg.rows.map(r=>html`<tr key=${r.c.id} onClick=${()=>onOpen(r.c.id)}><td class="mute">${r.rank}</td><td><div class="pinrow"><${PinBtn} id=${r.c.id} name=${r.name} pins=${pins} onPin=${onPin}/><div><button class="nmb">${r.name}</button><div class="mute small">${r.c.country}</div></div></div></td><td>${r.region}</td><td class="r">${short(r.population)}</td><td class="r">${int(r.total)}</td><td class="r"><b>${int(r.rate)}</b></td><td class="r">${+r.pm.toFixed(1)}</td><td class="r">${signed(r.change)}</td><td>${cx(r.t)}</td><td>${cx(r.o)}</td><td class="mute small">${r.source}</td></tr>`)}</tbody></table></div><${F.Pager} ...${pg}/>`:html`<${Empty} title="We could not find that one"><p>Try a city, a country, a condition such as asthma, or a code such as I25.</p><button class="btn" style=${{marginTop:14}} onClick=${clearQ}>Clear search and region</button><//>`}</div></div>`;
 }
 
-/* ---------- update modal ---------- */
+/* ---------- saving files ---------- */
 const saver={fn:null};(async()=>{try{saver.fn=await window.claude?.use?.('downloads')}catch{}})();
 // 'saved', 'declined' or 'blocked'
 async function saveFile(filename,data,type){
@@ -678,28 +548,6 @@ async function saveFile(filename,data,type){
   if(saver.fn)try{await saver.fn.save({filename,data:blob});return 'saved'}catch(e){return e?.code==='declined'?'declined':'blocked'}
   if(window.claude?.use)return 'blocked';
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3);return 'saved'}
-function Modal({open,close,data,text,setText,onApply,onSim,onReset}){
-  const dlg=useRef(),[replace,setReplace]=useState(false),[over,setOver]=useState(false),[note,setNote]=useState('');
-  useEffect(()=>{const d=dlg.current;if(open&&!d.open){d.showModal();setNote('')}else if(!open&&d.open)d.close()},[open]);
-  const res=useMemo(()=>open?parseData(text,data.cities,replace):null,[text,data,replace,open]);
-  const put=t=>{setText(t);setNote('')},read=f=>f&&f.text().then(put);
-  const dl=async(filename,body,type)=>{const r=await saveFile(filename,body,type);
-    if(r==='saved')setNote(filename+' saved.');else if(r==='declined')setNote('The download was cancelled.');else{setText(body);setNote('This view cannot save files, so the content is in the box above. Use Copy to take it with you.')}};
-  const copy=async()=>{try{await navigator.clipboard.writeText(text);setNote('Copied.')}catch{setNote('Copying was blocked. Select the text and copy it by hand.')}};
-  return html`<dialog ref=${dlg} class="sidebox" onClose=${close} onClick=${e=>{if(e.target===dlg.current)close()}} aria-labelledby="mt"><div class="modal">
-    <header><div><h2 id="mt">Update daily data</h2><p class="mute">Paste JSON or CSV, or drop a file on the box. For a city that is already here, send only the ICD-10 records that changed.</p></div><button class="icon" aria-label="Close" onClick=${close}><${Icon} n="x"/></button></header>
-    <div class="acts"><button class="btn" onClick=${()=>dl('city-health-icd10-template.json',jsonOf(templateCities().map(plain)),'application/json')}><${Icon} n="download"/>Download JSON Template</button><button class="btn" onClick=${()=>put(sampleUpdate(data.cities))}><${Icon} n="flask"/>Load Sample Update</button><label class="btn" for="file"><${Icon} n="upload"/>Open file</label><input id="file" class="sr" type="file" accept=".json,.csv,.tsv,.txt" onChange=${e=>{read(e.target.files[0]);e.target.value=''}}/></div>
-    <label class="sr" for="paste">City data as JSON or CSV</label><textarea id="paste" class=${over?'over':''} spellcheck="false" value=${text} onChange=${e=>put(e.target.value)} placeholder=${'city,country,icd10_code,rate_per_100k,source\nLagos,Nigeria,B50.9,14850,Ministry bulletin\nTokyo,Japan,J11.1,4390,NIID weekly report'} onDragOver=${e=>{e.preventDefault();setOver(true)}} onDragLeave=${()=>setOver(false)} onDrop=${e=>{e.preventDefault();setOver(false);read(e.dataTransfer.files[0])}}/>
-    ${res&&(res.fatal?html`<div class="msg bad" role="status"><${Icon} n="alert"/><div>${res.fatal}${res.errs?.length>0&&html`<ul>${res.errs.map((e,i)=>html`<li key=${i}>${e}</li>`)}</ul>`}</div></div>`:html`<div class="msg good" role="status"><${Icon} n="check"/><div>Ready: ${res.updated} updated, ${res.added} new${res.codes?`, ${res.codes} new ICD-10 ${res.codes>1?'codes':'code'}`:''}. The dashboard will show ${res.total} ${res.total===1?'city':'cities'}.${res.errs.length>0&&html`<div>Worth a look:</div><ul>${res.errs.map((e,i)=>html`<li key=${i}>${e}</li>`)}</ul>`}</div></div>`)}
-    <div class="acts"><div class="seg" role="group" aria-label="How to apply"><button aria-pressed=${!replace} onClick=${()=>setReplace(false)}>Merge New Cities</button><button aria-pressed=${replace} onClick=${()=>setReplace(true)}>Replace All Data</button></div>
-      <button class="btn main" disabled=${!res||res.fatal} onClick=${()=>onApply(res)}><${Icon} n="refresh"/>Apply update</button>${text&&html`<button class="btn" onClick=${copy}><${Icon} n="copy"/>Copy</button>`}</div>
-    <p class="mute small">${replace?'Replace shows only the cities in the box. You can undo it straight after.':'Merge keeps every current city, updates the ones you include and adds the new ones.'}</p>
-    ${note&&html`<p role="status">${note}</p>`}<hr/>
-    <div class="acts"><button class="btn" onClick=${onSim}><${Icon} n="flask"/>Simulate Daily Refresh</button><button class="btn" onClick=${()=>dl('city-health-current.json',jsonOf(data.cities.map(plain),data.at),'application/json')}><${Icon} n="download"/>Export JSON</button><button class="btn" onClick=${()=>dl('city-health-current.csv',csvOf(data.cities),'text/csv')}><${Icon} n="download"/>Export CSV</button>${data.kind!=='Modeled baseline'&&html`<button class="btn" onClick=${onReset}><${Icon} n="reset"/>Reset to baseline</button>`}</div>
-    <p class="mute small">Simulated and sample values are labeled as not real. Updates stay in this browser; export to move them elsewhere.</p>
-    <details><summary>Field reference</summary><table class="schema"><tbody>${[['city, country','Together they identify the city'],['region',REGIONS.join(', ')],['lat, lng','Decimal degrees'],['population','Number of people, such as 19200000'],['pm25','Optional: annual mean PM2.5 in µg/m³'],['conditions','List of ICD-10 records with the fields below. In CSV, use one line per city and condition.'],['icd10_code','Such as I25.10. The WHO form I25.1 is matched too. New codes are welcome.'],['condition_name, category','Needed only for a code that is new here. Categories: '+CATS.map(c=>c.id).join(', ')],['icd10_chapter','Filled in from the code'],['rate_per_100k or cases_total','Either one; the other is worked out from the population'],['daily_change_pct','Optional; worked out from the previous rate if left out'],['source','Shown beside the record'],['updatedAt','Optional, JSON only: ISO time shown as Last updated']].map(([a,b])=>html`<tr key=${a}><td><code>${a}</code></td><td>${b}</td></tr>`)}</tbody></table></details>
-  </div></dialog>`;
-}
 
 /* ---------- app ---------- */
 const S={times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,hydrate,record,flag,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
@@ -714,23 +562,21 @@ const STORIES=[
   {id:'routes',name:'Global Infectious Routes',cat:'Infectious',map:'pins',arcs:true,spin:true,text:r=>`Infectious rates are highest in ${r}. Arcs are example travel links, not tracked spread.`}];
 const DEFAULT_PINS=['los angeles|united states','tokyo|japan','london|united kingdom'];
 function App({boot}){
-  const [data,setData]=useState(load),link=useRef(null);link.current??=readLink(data.cities);const L=link.current; // what the address asked for
+  const [data]=useState(dataset),link=useRef(null);link.current??=readLink(data.cities);const L=link.current; // what the address asked for
   const [view,setView]=useState(viewOf()||(L.sel||L.pins?'globe':boot.view)||'globe');
   const [panel,setPanel]=useState(wantsCompare()||L.pins&&!L.sel&&!viewOf()?'compare':boot.panel||null),[menu,setMenu]=useState(false),[map,setMap]=useState(boot.map||'pins'),[webgl,setWebgl]=useState(EARTH!==false),[cmd,setCmd]=useState(null),[story,setStory]=useState(null);
   const [year,setYear]=useState(L.year||boot.year||NOW),[playing,setPlaying]=useState(false);
   const [cat,setCat]=useState(CAT[boot.cat]?boot.cat:'All'),[code,setCode]=useState(L.code||(ICD.has(boot.code)?boot.code:'')),[region,setRegion]=useState(boot.region||'All'),[metric,setMetric]=useState(boot.metric||'rate');
-  const [sel,setSel]=useState(L.sel||boot.sel||null),[q,setQ]=useState(boot.q||''),[open,setOpen]=useState(!!boot.open),[text,setText]=useState(boot.text||''),[toast,setToast]=useState(null),[sugg,setSugg]=useState(false);
+  const [sel,setSel]=useState(L.sel||boot.sel||null),[q,setQ]=useState(boot.q||''),[toast,setToast]=useState(null),[sugg,setSugg]=useState(false);
   const [pins,setPinsRaw]=useState(()=>{const p=L.pins||F.store.get('gchdm-pins',null)||boot.pins||boot.cmp;return Array.isArray(p)?p.slice(0,F.MAX):DEFAULT_PINS});
   const [saved,setSavedRaw]=useState(()=>{const v=F.store.get('gchdm-views',null)||boot.saved;return Array.isArray(v)?v.filter(x=>x?.name&&x.v):[]});
   const [sim,setSim]=useState({...F.ZERO,...boot.sim}),[simOn,setSimOn]=useState(!!boot.simOn),[brief,setBrief]=useState(null),[tour,setTour]=useState(-1);
   const setPins=p=>{setPinsRaw(p);F.store.set('gchdm-pins',p)},setSaved=v=>{setSavedRaw(v);F.store.set('gchdm-views',v)};
-  const live=useRef();live.current={view,year,cat,code,region,metric,sel,q,open,text,pins,saved,sim,simOn,panel,map};
+  const live=useRef();live.current={view,year,cat,code,region,metric,sel,q,pins,saved,sim,simOn,panel,map};
   useEffect(()=>{try{window.claude?.hot?.snapshot(()=>live.current)}catch{}const f=()=>{if(wantsCompare())setPanel('compare');else if(viewOf())setView(viewOf())};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),9000);return()=>clearTimeout(t)},[toast]);
   const openPanel=x=>{setToast(t=>t?.act?null:t);setMenu(false);if(innerWidth<=1100)setSel(null);setPanel(x)};
   const go=v=>{setToast(t=>t?.act?null:t);setMenu(false);setPanel(p=>p==='sim'?p:null);setView(v);if(v!==view)scrollTo({top:0});try{location.hash=v}catch{}};
-  const put=(d,msg)=>{setData(d);save(d);setOpen(false);setToast({msg,undo:data});if(sel&&!d.cities.some(c=>c.id===sel))setSel(null)};
-  useMemo(()=>syncCodes(data.cities),[data]);if(code&&!ICD.has(code))setCode('');
   const simD=React.useDeferredValue(sim),yearD=React.useDeferredValue(year),cache=useRef({});
   // each year is worked out once per dataset, so replaying the timeline is instant
   const timed=useMemo(()=>{const k=cache.current;if(k.data!==data){k.data=data;k.years={}}return k.years[yearD]??=atYear(data.cities,yearD)},[data,yearD]);
@@ -758,7 +604,7 @@ function App({boot}){
   useEffect(()=>{const t=setTimeout(()=>{try{history.replaceState(history.state,'',location.pathname+here+(location.hash&&view==='globe'&&panel!=='compare'?'#globe':''))}catch{}},250);return()=>clearTimeout(t)},[here]);
   const share=async id=>{const url=SITE+'/'+(typeof id==='string'?linkOf({city:slugs.get(id),icd:code,year}):here);setToast(await copyText(url)?{msg:'Link copied!',link:true}:{msg:url})};
   const exportList=async(kind,cs)=>{const set=new Set(codes),out=cs.map(c=>({...c,conditions:c.conditions.filter(x=>set.has(x.icd10_code))})),body=kind==='csv'?csvOf(out):jsonOf(out.map(plain),data.at),name='city-health-filtered.'+kind,r=await saveFile(name,body,kind==='csv'?'text/csv':'application/json');
-    setToast(r==='saved'?{msg:name+' saved.'}:r==='declined'?{msg:'The export was cancelled.'}:{msg:'This view cannot save files.',act:['Copy instead',async()=>{try{await navigator.clipboard.writeText(body);setToast({msg:'Copied to the clipboard.'})}catch{setToast({msg:'Copying was blocked too. Use Export in Update Daily Data.'})}}]})};
+    setToast(r==='saved'?{msg:name+' saved.'}:r==='declined'?{msg:'The export was cancelled.'}:{msg:'This view cannot save files.',act:['Copy instead',async()=>{try{await navigator.clipboard.writeText(body);setToast({msg:'Copied to the clipboard.'})}catch{setToast({msg:'Copying was blocked too. Try another browser.'})}}]})};
   const keys=useRef();keys.current=e=>{
     if(tour>=0){if(e.key==='Escape')setTour(-1);return}
     const busy=document.querySelector('dialog[open]'),field=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
@@ -770,7 +616,7 @@ function App({boot}){
   useEffect(()=>{if(!menu)return;const f=e=>{if(!e.target.closest?.('.toolbox'))setMenu(false)};document.addEventListener('pointerdown',f,true);return()=>document.removeEventListener('pointerdown',f,true)},[menu]);
   const startTour=()=>{setToast(null);setSel(null);setMenu(false);setPanel(null);scrollTo({top:0});setSugg(false);go('globe');requestAnimationFrame(()=>setTour(0))},npin=pins.filter(x=>all.some(c=>c.id===x)).length;
   const openCity=id=>{setSel(id);setPanel(p=>p==='sim'&&innerWidth>1100?p:null);go('globe');scrollTo({top:0,behavior:still?'auto':'smooth'})};
-  const pickCode=c=>{setCode(c);setCat('All');setQ('');setSugg(false)};
+  const pickCode=c=>{setCode(c);if(c&&cat!=='All'&&ICD.get(c).category!==cat)setCat('All');setQ('');setSugg(false)};
   const enter=e=>{if(e.key==='Escape')setSugg(false);if(e.key==='Enter'){setSugg(false);if(byCity&&list[0])openCity(found.cities.find(id=>list.some(c=>c.id===id)));else if(qCodes)pickCode(qCodes[0])}};
   const pickCity=id=>{setSel(id);if(id&&innerWidth<=1100)setPanel(null)};
   /* stories: the caption stays only while the filters are still the ones the story set */
@@ -782,11 +628,11 @@ function App({boot}){
   const seeAir=()=>{go('analytics');setTimeout(()=>document.getElementById('air-scatter')?.scrollIntoView({behavior:still?'auto':'smooth',block:'center'}),350)};
   const filtered=cat!=='All'||code||region!=='All'||q,clearAll=()=>{setCat('All');setCode('');setRegion('All');setQ('');setSel(null)};
   const codeNote=code?`${ICD.get(code).chapter}${ICD.get(code).who!==code?`. WHO edition code: ${ICD.get(code).who}`:''}`:'';
-  const fld=(id,name,value,on,opts,title)=>html`<label class=${'fld'+(on.set?' set':'')} title=${title}><span class="lab">${name}</span><select id=${id} aria-label=${name} value=${value} onChange=${e=>on.fn(e.target.value)}>${opts}</select></label>`;
+  const fld=(id,name,value,on,opts,title)=>html`<select key=${id} id=${id} class=${on.set?'set':''} aria-label=${name} title=${title||name} value=${value} onChange=${e=>on.fn(e.target.value)}>${opts}</select>`;
   const filters=html`<div class="filters" role="group" aria-label="Filters"><div class="frow">
-    ${fld('category','Category',cat,{set:cat!=='All',fn:v=>{setCat(v);setCode('');if(qCodes)setQ('')}},html`<option value="All">All</option>${CATS.map(k=>html`<option key=${k.id}>${k.id}</option>`)}`)}
-    ${fld('icd-ref','ICD-10',code,{set:!!code,fn:pickCode},html`<option value="">All codes</option>${CATS.map(k=>html`<optgroup key=${k.id} label=${k.id}>${[...ICD.values()].filter(m=>m.category===k.id).map(m=>html`<option key=${m.code} value=${m.code}>${m.code}  ${m.name}</option>`)}</optgroup>`)}`,codeNote||undefined)}
-    ${fld('region','Region',region,{set:region!=='All',fn:v=>{setRegion(v);setSel(null)}},html`<option value="All">World</option>${REGIONS.map(r=>html`<option key=${r}>${r}</option>`)}`)}
+    ${fld('category','Category',cat,{set:cat!=='All',fn:v=>{setCat(v);if(code&&v!=='All'&&ICD.get(code).category!==v)setCode('');if(qCodes)setQ('')}},html`<option value="All">All Categories</option>${CATS.map(k=>html`<option key=${k.id}>${k.id}</option>`)}`)}
+    ${fld('icd-ref','ICD-10',code,{set:!!code,fn:pickCode},html`<option value="">${cat==='All'?'All ICD-10 Codes':`All ${cat.replace('Neurological/','Neuro/')} Codes`}</option>${CATS.filter(k=>cat==='All'||k.id===cat).map(k=>{const list=[...ICD.values()].filter(m=>m.category===k.id).map(m=>html`<option key=${m.code} value=${m.code}>${m.code}  ${m.name}</option>`);return cat==='All'?html`<optgroup key=${k.id} label=${k.id}>${list}</optgroup>`:list})}`,codeNote||undefined)}
+    ${fld('region','Region',region,{set:region!=='All',fn:v=>{setRegion(v);setSel(null)}},html`<option value="All">All Regions</option>${REGIONS.map(r=>html`<option key=${r}>${r}</option>`)}`)}
     ${fld('metric','Metric',metric,{fn:setMetric},html`<option value="rate">Rate per 100k</option><option value="total">Total cases</option>`)}
     ${view==='globe'&&fld('view-mode','View mode',map,{fn:setMap},[['pins',webgl?'3D Pins':'Globe'],...(webgl?[['heat','3D Heatmap']]:[]),['flat','Flat Map']].map(([m,n])=>html`<option key=${m} value=${m}>${n}</option>`))}
     ${simOn&&html`<span class="proj-on"><span class="lab">Projection</span><span class="fig">${short(gains.all)}</span> prevented<button class="link" aria-label="Return to baseline data" onClick=${()=>setSimOn(false)}>Turn off</button></span>`}
@@ -803,10 +649,10 @@ function App({boot}){
           ${item('sim-toggle','sliders','What-If Simulator','Test cleaner air, prevention and vaccines',()=>openPanel('sim'))}
           ${item('nav-compare','columns',`Compare Cities (${npin})`,'Up to four side by side',()=>openPanel('compare'),html`<kbd>C</kbd>`)}
           ${item('saved-views','bookmark','Saved Views','Keep a set of filters',()=>openPanel('views'))}
-          ${item('update','refresh','Update Data','Import, export or simulate a refresh',()=>setOpen(true))}<hr/>
+          <hr/>
           ${item('share','link','Copy Share Link','To exactly what you see now',()=>share())}
           ${item('tour','play','Take a 30-Second Tour','See where everything is',startTour)}
-          <p id="stamp">Last updated ${when(data.at)}. ${data.kind}${simOn?', projected':''}.</p></div>`}</div></nav></header>
+          <p>Last updated ${when(data.at)}</p></div>`}</div></nav></header>
     ${filters}
     <main class=${view==='globe'?'':'page'}>
     ${view==='globe'?html`<div class="hero ${city?'open':''} ${panel==='sim'?'left':''}">
@@ -824,19 +670,15 @@ function App({boot}){
     ${view==='rankings'&&html`<${Table} ...${{list,codes,metric,scale,label,median,clearQ,pins,onPin}} onExport=${exportList} onOpen=${openCity} onCode=${pickCode}/>`}</main>
     ${panel==='sim'&&html`<${F.Slide} id="sim-panel" side="left" title="What-If Simulator" about="Move a slider and watch the globe, charts and rankings respond." close=${()=>setPanel(null)}><${F.Simulator} ...${{sim,setSim,label}} on=${simOn} setOn=${setSimOn} saved=${gains.all} byLever=${gains} count=${list.length}/><//>`}
     ${panel==='compare'&&html`<${F.Slide} id="compare-panel" wide scrim title="Compare Cities" about="Pin up to four cities to see them side by side." close=${()=>setPanel(null)}><${F.Compare} ...${{all,pins,setPins,cat,codes,label,trendLabel,metric,data,simOn}} year=${yearD} onOpen=${openCity} onCode=${pickCode}/><//>`}
-    ${panel==='views'&&html`<${F.Slide} id="views-panel" scrim title="Saved Views" about="Return to a set of filters in one click." close=${()=>setPanel(null)}><${F.Views} ...${{saved,setSaved,suggest}} current=${{cat,code,region,metric,q,year}} apply=${v=>{applyView(v);setPanel(null)}} isBaseline=${data.kind==='Modeled baseline'} resetData=${()=>{put(baseline(),'Default dataset restored');setPanel(null)}}/><//>`}
+    ${panel==='views'&&html`<${F.Slide} id="views-panel" scrim title="Saved Views" about="Return to a set of filters in one click." close=${()=>setPanel(null)}><${F.Views} ...${{saved,setSaved,suggest}} current=${{cat,code,region,metric,q,year}} apply=${v=>{applyView(v);setPanel(null)}}/><//>`}
     <footer><div><div><h3>Medical data disclaimer</h3><p>The built-in figures are modeled estimates made for this prototype. They follow broad national and regional patterns; they are not official city counts and were not taken from the databases of the organizations listed here. Please do not use them for diagnosis, treatment, coding, billing or policy decisions. For a health concern, talk with a clinician.</p>
       <p>Codes follow ICD-10-CM, with the WHO edition’s form shown where it differs, and chapters follow the WHO edition. Rates are crude, for all ages. A person with two conditions counts in both, so totals are diagnoses rather than people. Influenza, pneumonia, tuberculosis, malaria, dengue and gastroenteritis are episodes per year that reach medical care. Urban boundaries differ between cities.</p>
       <p>Most city names, positions and populations come from <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0). Their disease rates and air quality are modeled from nearby cities and the country’s pattern.</p>
       <p>Earlier years on the timeline are not records. They apply one yearly growth rate per region and category to the current rates, at today’s population. PM2.5 values are approximate recent annual means, not monitor readings, and stay the same on the timeline.</p></div>
-      <div><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><a href=${u} target="_blank" rel="noopener">${n}</a>: ${d}</li>`)}</ul></div></div></footer>
-    <${Modal} open=${open} close=${()=>setOpen(false)} ...${{data,text,setText}}
-      onApply=${r=>{const sample=/Sample update, not real data/.test(text);put(commit(data,r.build(),r.at||new Date().toISOString(),sample?'Sample update':'Your data'),`${r.updated} updated, ${r.added} new`);setText('')}}
-      onSim=${()=>put(commit(data,simulate(data),new Date().toISOString(),'Simulated refresh'),`Simulated refresh applied to ${all.length} cities`)}
-      onReset=${()=>put(baseline(),'Baseline restored')}/>
+      <div><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><a href=${u} target="_blank" rel="noopener">${n}</a>: ${d}</li>`)}</ul></div></div><p class="stamp" id="stamp">Last updated ${when(data.at)}</p></footer>
     <${F.Brief} city=${brief&&all.find(c=>c.id===brief)||null} data=${data} simOn=${simOn} year=${yearD} url=${SITE+'/'+linkOf({city:slugs.get(brief),year})} close=${()=>setBrief(null)} saveFile=${saveFile}/>
     ${tour>=0&&html`<${F.Tour} step=${tour} setStep=${setTour}/>`}
-    ${toast&&html`<div class="toast" role="status">${toast.link&&html`<${Icon} n="check"/>`}<span>${toast.msg}</span>${toast.undo&&html`<button onClick=${()=>{setData(toast.undo);save(toast.undo);setToast(null)}}><${Icon} n="undo"/>Undo</button>`}${toast.act&&html`<button onClick=${()=>{const f=toast.act[1];setToast(null);f()}}>${toast.act[0]}</button>`}</div>`}`;
+    ${toast&&html`<div class="toast" role="status">${toast.link&&html`<${Icon} n="check"/>`}<span>${toast.msg}</span>${toast.act&&html`<button onClick=${()=>{const f=toast.act[1];setToast(null);f()}}>${toast.act[0]}</button>`}</div>`}`;
 }
 const start=d=>ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} boot=${d||{}}/>`);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);

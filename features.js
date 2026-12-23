@@ -40,7 +40,7 @@ function Slide({id,side='right',wide,scrim,title,about,close,children}){
 /* ---------- comparator ---------- */
 const AZ=new Intl.Collator('en').compare,HUES=['#d9604c','#4f8fc9','#c4942a','#1f9c86'],DASH=['','7 4','2 4','10 3 2 3'],MAX=4;
 function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,onOpen,onCode,simOn}){
-  const [more,setMore]=useState(false),[span,setSpan]=useState('years');
+  const [more,setMore]=useState(false);
   const picks=pins.map(id=>all.find(c=>c.id===id)).filter(Boolean),keys=picks.map((c,i)=>[c.name,HUES[i]]);
   const catCodes=useMemo(()=>Object.fromEntries(CATS.map(k=>[k.id,[...ICD.values()].filter(m=>m.category===k.id).map(m=>m.code)])),[data]);
   // thousands of options are built once, not on every slider move
@@ -52,8 +52,7 @@ function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,o
   const radar=axes.map(a=>{const m=d3.max(all,c=>sum(c.orig||c,a.cs))||1;return {name:a.name,...Object.fromEntries(picks.map(c=>[c.id,sum(c,a.cs)/m*100]))}});
   const rows=codes.filter(k=>picks.some(c=>c.by[k])).map(k=>({code:k,name:ICD.get(k).name.replace(/^.*\((COPD)\)$/,'$1').replace(' Mellitus',''),top:d3.max(picks,c=>val(c,[k],metric)),...Object.fromEntries(picks.map(c=>[c.id,val(c,[k],metric)]))})).sort((a,b)=>b.top-a.top),shown=more?rows:rows.slice(0,7);
   const conv=(c,r)=>metric==='rate'?r:r*c.population/1e5;
-  const series=span==='years'?d3.range(FIRST,NOW+1).map(y=>({x:String(y),...Object.fromEntries(picks.map(c=>[c.id,conv(c,past(c,codes,y))]))}))
-    :data.log.map((s,i)=>({x:i?new Date(s.at).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' #'+i:'Start',...Object.fromEntries(picks.map(c=>[c.id,s.r[c.id]?conv(c,d3.sum(codes,k=>s.r[c.id][k]||0)):null]))}));
+  const series=d3.range(FIRST,NOW+1).map(y=>({x:String(y),...Object.fromEntries(picks.map(c=>[c.id,conv(c,past(c,codes,y))]))}));
   const tips=p=>html`<${Tip} ...${p} metric=${metric}/>`;
   return html`<div class="view"><div class="compare"><span class="mute">${picks.length} of ${MAX} pinned</span>${add}<button class="btn" onClick=${()=>setPins([])}>Unpin all</button></div>
     <div class="pins" style=${{'--n':picks.length}}>${picks.map((c,i)=>{const t=topOf(c,codes),o=standout(c,S.median);return html`<article class="pin" key=${c.id} style=${{'--c':HUES[i]}}><button class="clr" aria-label="Unpin ${c.name}" onClick=${()=>setPins(pins.filter(x=>x!==c.id))}><${Icon} n="x"/></button><button class="nmb" onClick=${()=>onOpen(c.id)}><i class="sw" style=${{background:HUES[i]}}/>${c.name}</button><span class="mute small">${c.country}, population ${short(c.population)}</span><p class="big">${show(val(c,codes,metric),metric)}</p><span class="mute small">${label}, ${metric==='rate'?'per 100k':'est. cases'}</span><span><${Air} v=${c.pm25}/></span>
@@ -66,9 +65,9 @@ function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,o
     <section class="box"><header><div><h2>Condition by condition</h2><p class="mute small">${label}, ${metric==='rate'?'rate per 100,000':'estimated cases'}. Hover a group for its ICD-10 code.</p></div></header><${Keys} items=${keys}/>
       <${R.ResponsiveContainer} width="100%" height=${shown.length*(picks.length*11+18)+36}><${R.BarChart} layout="vertical" data=${shown} margin=${{top:0,right:18,left:0,bottom:0}} barSize=${9} barGap=${2}><${R.CartesianGrid} horizontal=${false} stroke=${GRID}/><${R.XAxis} type="number" ...${axis} tickFormatter=${tick} tickCount=${5}/><${R.YAxis} type="category" dataKey="name" width=${128} interval=${0} ...${axis}/><${R.Tooltip} cursor=${{fill:'#ffffff0d'}} wrapperStyle=${{zIndex:5}} content=${p=>{const r=p.payload?.[0]?.payload;return r?html`<${Tip} ...${p} label=${html`${ICD.get(r.code).name} <${Code} c=${r.code}/>`} metric=${metric}/>`:null}}/>
       ${picks.map((c,i)=>html`<${R.Bar} key=${c.id} dataKey=${c.id} name=${c.name} fill=${HUES[i]} radius=${0} isAnimationActive=${false}/>`)}<//><//>${rows.length>7&&html`<button class="btn" onClick=${()=>setMore(!more)}>${more?'Show fewer':`Show all ${rows.length} conditions`}</button>`}</section></div>
-    <section class="box"><header><div><h2>Trend</h2><p class="mute small">${trendLabel}, ${metric==='rate'?'per 100,000 residents':'estimated cases at today’s population'}. ${span==='years'?`Earlier years are modeled back-casts${simOn&&year===NOW?'; the last point is your projection':''}.`:data.log.length<2?'Points appear here after your first update.':'One point per update you applied, without any projection.'}</p></div><div class="seg"><button aria-pressed=${span==='years'} onClick=${()=>setSpan('years')}>By year</button><button aria-pressed=${span==='log'} onClick=${()=>setSpan('log')}>By update</button></div></header><${Keys} items=${keys}/>
+    <section class="box"><header><div><h2>Trend</h2><p class="mute small">${trendLabel}, ${metric==='rate'?'per 100,000 residents':'estimated cases at today’s population'}. Earlier years are modeled back-casts${simOn&&year===NOW?'; the last point is your projection':''}.</p></div></header><${Keys} items=${keys}/>
       <${R.ResponsiveContainer} width="100%" height=${300}><${R.LineChart} data=${series} margin=${{top:8,right:20,left:0,bottom:0}}><${R.CartesianGrid} vertical=${false} stroke=${GRID}/><${R.XAxis} dataKey="x" ...${axis} minTickGap=${18}/><${R.YAxis} ...${axis} axisLine=${false} width=${56} tickFormatter=${tick} domain=${['auto','auto']}/><${R.Tooltip} cursor=${{stroke:MUTE}} content=${tips}/>
-      ${picks.map((c,i)=>html`<${R.Line} key=${c.id} dataKey=${c.id} name=${c.name} stroke=${HUES[i]} strokeWidth=${2.4} strokeDasharray=${DASH[i]} dot=${series.length<4?{r:4,fill:HUES[i]}:false} activeDot=${{r:5}} connectNulls isAnimationActive=${false}/>`)}${span==='years'&&year<NOW&&html`<${R.ReferenceLine} x=${String(year)} stroke="#f3f4f6" strokeDasharray="3 3"/>`}<//><//></section></div>`;
+      ${picks.map((c,i)=>html`<${R.Line} key=${c.id} dataKey=${c.id} name=${c.name} stroke=${HUES[i]} strokeWidth=${2.4} strokeDasharray=${DASH[i]} dot=${series.length<4?{r:4,fill:HUES[i]}:false} activeDot=${{r:5}} connectNulls isAnimationActive=${false}/>`)}${year<NOW&&html`<${R.ReferenceLine} x=${String(year)} stroke="#f3f4f6" strokeDasharray="3 3"/>`}<//><//></section></div>`;
 }
 
 /* ---------- pages of 50 for long tables ---------- */
@@ -146,14 +145,13 @@ function Chapters({list,codes,label,onCode}){
 
 /* ---------- saved views ---------- */
 const STARTERS=[{name:'High Cardiovascular Risk in Europe',v:{cat:'Cardiovascular',code:'',region:'Europe',metric:'rate',q:''}},{name:'Infectious burden in Africa',v:{cat:'Infectious',code:'',region:'Africa',metric:'rate',q:''}},{name:'Most type 2 diabetes cases',v:{cat:'All',code:'E11.9',region:'All',metric:'total',q:''}}];
-function Views({saved,setSaved,current,suggest,apply,resetData,isBaseline}){
-  const [name,setName]=useState(''),[sure,setSure]=useState(false);
+function Views({saved,setSaved,current,suggest,apply}){
+  const [name,setName]=useState('');
   const add=e=>{e.preventDefault();const n=(name.trim()||suggest).slice(0,60);setSaved([...saved.filter(s=>s.name!==n),{name:n,v:current}]);setName('')};
   return html`<form class="saveform" onSubmit=${add}><label for="view-name"><b>Save the current filters</b></label><div><input class="in" id="view-name" maxlength="60" value=${name} placeholder=${suggest} onChange=${e=>setName(e.target.value)}/><button class="btn main">Save</button></div></form>
     <h3>Your views</h3>${saved.length?html`<div>${saved.map(s=>html`<div class="sv1" key=${s.name}><button onClick=${()=>apply(s.v)}>${s.name}</button><button class="del" aria-label="Delete ${s.name}" onClick=${()=>setSaved(saved.filter(x=>x!==s))}><${Icon} n="x"/></button></div>`)}</div>`:html`<p class="mute">Nothing saved yet.</p>`}
     <h3>Examples</h3><div>${STARTERS.map(s=>html`<div class="sv1" key=${s.name}><button onClick=${()=>apply(s.v)}>${s.name}</button></div>`)}</div>
-    ${!store.ok&&html`<p class="mute">This browser is blocking storage, so saved views last only until you close the page.</p>`}
-    <hr/>${sure?html`<div class="acts"><span class="small">Remove your data updates? Pins and views stay.</span><button class="btn" onClick=${resetData}>Yes, reset</button><button class="btn" onClick=${()=>setSure(false)}>Keep my data</button></div>`:html`<button class="btn" disabled=${isBaseline} onClick=${()=>setSure(true)}><${Icon} n="reset"/>${isBaseline?'Using the default dataset':'Reset to Default Dataset'}</button>`}`;
+    ${!store.ok&&html`<p class="mute">This browser is blocking storage, so saved views last only until you close the page.</p>`}`;
 }
 
 /* ---------- city brief: screen, print and PDF from the same content ---------- */
@@ -200,7 +198,7 @@ function Brief({year,url,city,data,simOn,close,saveFile}){
 }
 
 /* ---------- tour ---------- */
-const STEPS=[['.stage','The globe','Every marker is a city. Taller and darker means a higher rate. Drag to turn, scroll to zoom, and click a city to open it.'],['.find','Search','Type a city, a condition or a code such as E11. Everything follows what you type. Press / to jump here.'],['.stories','Stories','Not sure where to begin? One click sets up the whole view for you.'],['.dock','The timeline','Drag or press Play to see 2015 to 2026. Earlier years are modeled.'],['.toolbox','Tools','The what-if simulator, city comparison, saved views, data updates and share links are in here.']];
+const STEPS=[['.stage','The globe','Every marker is a city. Taller and darker means a higher rate. Drag to turn, scroll to zoom, and click a city to open it.'],['.find','Search','Type a city, a condition or a code such as E11. Everything follows what you type. Press / to jump here.'],['.stories','Stories','Not sure where to begin? One click sets up the whole view for you.'],['.dock','The timeline','Drag or press Play to see 2015 to 2026. Earlier years are modeled.'],['.toolbox','Tools','The what-if simulator, city comparison, saved views and share links are in here.']];
 function Tour({step,setStep}){
   const [r,setR]=useState(null),btn=useRef(),s=STEPS[step];
   useEffect(()=>{if(!s)return;const el=document.querySelector(s[0]);if(!el)return;el.scrollIntoView({block:step?'center':'nearest'});const f=()=>{const b=el.getBoundingClientRect();setR({x:b.x-6,y:b.y-6,w:b.width+12,h:b.height+12})};f();const t=setInterval(f,200);btn.current?.focus({preventScroll:true});addEventListener('resize',f);addEventListener('scroll',f,true);return()=>{clearInterval(t);removeEventListener('resize',f);removeEventListener('scroll',f,true)}},[step]);
