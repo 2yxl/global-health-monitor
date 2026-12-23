@@ -178,7 +178,7 @@ const asideW=w=>w>1100?300:0; // the flat map keeps clear of the story list and 
 const baseOf=(flat,w,h)=>flat?Math.min((w-32-asideW(w))/5.5,(h-48)/2.7):Math.min(w*.92,h*.88)/2;
 /* ---------- 3D satellite Earth (globe.gl) ----------
    One WebGL globe is kept for the whole visit and moved in and out of the page, so changing views never leaks a context. */
-const IMG='https://unpkg.com/three-globe@2.45.7/example/img/',ALT_MAX=4;
+const IMG='https://unpkg.com/three-globe@2.45.7/example/img/',NEAREST=104,FARTHEST=480,ALT_MAX=FARTHEST/100-1; // how close and how far the camera may go, from the middle of an Earth 100 wide
 // day and night looks: ground picture, air colour and glow, and strength of the country shading
 const SKINS={day:{img:IMG+'earth-blue-marble.jpg',air:'#aab4c2',glow:.07,fill:.3},night:{img:IMG+'earth-night.jpg',air:'#5b6270',glow:.07,fill:.16}};
 const NONE='rgba(0,0,0,0)',MACRO=1.6,NEAR=1.2; // country shading: full above altitude 1.6, gone by 1.2
@@ -222,7 +222,7 @@ function findTiles(E){
   t.add=o=>{if(o.material?.map){dress(o.material,true);o.material.map.anisotropy=Math.min(8,most)}o.raycast=()=>{};return add.call(t,o)};
   // tiles are chosen from a camera that sees no farther than the horizon, so the far side of the Earth is never downloaded, and at most 8 times a second
   const now=cam=>{last=performance.now();eye??=cam.clone();eye.position.copy(cam.position);eye.quaternion.copy(cam.quaternion);eye.fov=cam.fov*1.15;eye.aspect=cam.aspect;eye.near=cam.near;const d=cam.position.length();eye.far=Math.sqrt(Math.max(1,d*d-1e4))*1.05;eye.updateProjectionMatrix();look.call(t,eye)};
-  t.updatePov=cam=>{if(!cam?.isCamera)return;clearTimeout(later);const wait=125-(performance.now()-last);wait<=0?now(cam):later=setTimeout(()=>now(cam),wait)};
+  t.updatePov=cam=>{if(!cam?.isCamera)return;clearTimeout(later);const wait=(E.c.state===-1?125:250)-(performance.now()-last);wait<=0?now(cam):later=setTimeout(()=>now(cam),wait)};
   E.trim=()=>{if(t.children.length>MAX_TILES){E.g.globeTileEngineClearCache();now(E.g.camera())}}; // phones have little memory; what is in view comes straight back from the browser's cache
 }
 // called whenever the camera height or day and night change
@@ -368,11 +368,14 @@ function earth(){
       .htmlLat('lat').htmlLng('lng').htmlAltitude('alt').htmlElement(beaconEl).htmlTransitionDuration(0)
       .pathPoints(d=>d).pathPointLat(p=>p[1]).pathPointLng(p=>p[0]).pathPointAlt(.0041).pathColor(()=>'rgba(243,244,246,.26)').pathTransitionDuration(0)
       .polygonGeoJsonGeometry('geometry').polygonAltitude(.004).polygonCapColor(()=>NONE).polygonSideColor(()=>null).polygonStrokeColor(()=>'rgba(255,255,255,0.14)').polygonsTransitionDuration(0)
-      .arcStartLat('aLat').arcStartLng('aLng').arcEndLat('bLat').arcEndLng('bLng').arcColor('color').arcStroke(.45).arcAltitudeAutoScale(.35).arcDashLength(.4).arcDashGap(.25).arcDashInitialGap('gap').arcDashAnimateTime(still?0:2400).arcsTransitionDuration(still?0:500)
+      .arcStartLat('aLat').arcStartLng('aLng').arcEndLat('bLat').arcEndLng('bLng').arcColor('color').arcStroke(.45).arcAltitudeAutoScale(.35).arcDashLength(.4).arcDashGap(.25).arcDashInitialGap('gap').arcDashAnimateTime(still?0:2400).arcsTransitionDuration(still?0:500).labelsTransitionDuration(0)
       .onZoom(({altitude})=>EARTH&&EARTH.onAlt?.(altitude));
     g.globeMaterial().bumpScale=8;
     g.renderer().setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-    const c=g.controls();c.enablePan=false;c.enableDamping=true;c.dampingFactor=.12;c.autoRotateSpeed=.8;
+    const c=g.controls();c.enablePan=false;c.enableDamping=true;c.autoRotateSpeed=.8;c.minDistance=NEAREST;c.maxDistance=FARTHEST;c.minPolarAngle=5*Math.PI/180;c.maxPolarAngle=Math.PI-c.minPolarAngle; // stops 5 degrees short of the poles, where the view would flip
+    // globe.gl sets its own speeds after every camera move, so ours are set right after it: 0.75 and 0.9 from afar, less up close, so the ground stays under the pointer
+    const pace=()=>{const a=Math.max(.01,c.getDistance()/100-1);c.rotateSpeed=Math.min(.75,.15*a*(1+Math.min(1,a/1.6)));c.zoomSpeed=c.state>2?a/(1+a):.9*Math.min(1,Math.sqrt(a))}; // with two fingers (state above 2) the ground grows exactly as much as the fingers spread
+    c.addEventListener('change',()=>{g.camera().lookAt(0,0,0);pace()});c.addEventListener('start',pace);pace(); // zooming to the pointer left the camera aimed beside the center for one frame, seen as a jiggle
     worldReady.then(()=>WORLD&&g.pathsData(WORLD.borders.coordinates).polygonsData(WORLD.countries.filter(f=>f.properties.name!=='Antarctica').map(f=>({geometry:f.geometry,country:ATLAS[f.properties.name]||f.properties.name}))));
     EARTH={el,g,c,data:new Map(),beacons:new Map(),size:{value:1},res:{value:{x:1,y:1}},wide:{value:1.4}};setSkin(EARTH,false);
     setTimeout(()=>{const i=new Image();i.crossOrigin='anonymous';i.src=SKINS.night.img},3000); // so the first switch to Night is quick
@@ -382,6 +385,9 @@ function earth(){
 // the camera height at which the whole Earth fits the box: this is zoom level 1
 const unit=(lat,lng)=>{const a=lat*Math.PI/180,o=lng*Math.PI/180,c=Math.cos(a);return [c*Math.cos(o),c*Math.sin(o),Math.sin(a)]};
 const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(w*.92,h*.88)/h;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
+
+/* ----- dragging: the globe follows the hand closely, then glides on when let go. Times in milliseconds, the same at 60 and 120 frames per second ----- */
+const HOLD=30,GLIDE=still?1:220,WHEEL=70,share=(ms,time)=>1-Math.exp(-Math.min(ms,100)/time);
 
 // which names show at which camera height: megacities from afar, then smaller cities as you come closer
 const labelMin=alt=>alt>1.35?5e6:alt>.75?1.2e6:alt>.4?6e5:alt>.2?2.5e5:0;
@@ -393,7 +399,8 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   const E=useMemo(earth,[]),is3d=!flatMap&&!!E,heat=is3d&&map==='heat',pool=all||cities;
   const infectious=spreads(codes),[night,setNight]=useState(()=>!!E&&E.night),[arcs,setArcs]=useState(infectious);
   if(st.flat!==flatMap){if(st.flat!=null){st.fly=null;st.pts=[];st.k=1;st.pan=0;st.rot=flatMap?[-11,-18]:[-20,-18]}st.flat=flatMap}
-  const p=useRef();p.current={cities,codes,metric,scale,sel,pins,pool,flatMap,spin,focus,is3d,heat};
+  const isDraggingRef=useRef(false),altRef=useRef(null),wheelRef=useRef({left:0,x:0,y:0}),speedRef=useRef({theta:0,phi:0});
+  const p=useRef();p.current={tip,cities,codes,metric,scale,sel,pins,pool,flatMap,spin,focus,is3d,heat};
   const pri=c=>{const {sel,focus,pins,is3d}=p.current;return c.id===sel?3:c.id===st.hover?2:focus?.has(c.id)||is3d&&pins.includes(c.id)?1:0};
 
   /* ----- city names: the most important first, and never on top of another name or marker ----- */
@@ -458,14 +465,14 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   const resize=alt=>{const size=sizeAt(alt);if(size===st.size||!st.rows)return;E.size.value=size;
     if(p.current.heat){if(Math.abs(size/st.size-1)<.03)return;if(E.heatMesh){flatten(E,size);marks()}}st.size=size;st.dirty=true};
   // new dots get their shader, and everything except the globe itself stops answering the pointer
-  const tidy=()=>{let fresh=null;E.g.scene().traverse(o=>{if(o.__globeObjType==='path')E.lines=o.parent;if(o.__globeObjType==='points'&&o.__data?.length&&!o.shape)fresh=o;
+  const tidy=()=>{if(isDraggingRef.current&&E.dots)return;let fresh=null;E.g.scene().traverse(o=>{if(o.__globeObjType==='path')E.lines=o.parent;if(o.__globeObjType==='points'&&o.__data?.length&&!o.shape)fresh=o;
     if(o.isMesh||o.isLine||o.isLineSegments||o.isPoints)if(!o.mute&&o.__globeObjType!=='globe'&&o.parent?.__globeObjType!=='globe'){o.mute=true;o.raycast=()=>{}}});
     if(fresh){dressDots(E,fresh,fresh.__data);E.dots=fresh;fresh.visible=!p.current.heat;restyle(E,st.rows);if(!E.needles||E.needles.geometry.getAttribute('position').count<fresh.__data.length*4){E.needles?.removeFromParent();E.needles=makeNeedles(E,fresh,fresh.__data.length)}if(E.needles)E.needles.visible=fresh.visible;setNeedles(E,st.up||[])}};
   const top3=d=>p.current.heat?(E.heatAt?E.heatAt(d.lat,d.lng)+.003:.03):DOT_ALT;
   const draw3d=()=>{
     const {g:G}=E,pov=G.pointOfView(),el=cv.current,w=el.clientWidth,h=el.clientHeight,sig=[pov.lat.toFixed(3),pov.lng.toFixed(3),pov.altitude.toFixed(4),w,h].join();
     resize(pov.altitude);if(E.on===undefined||(E.on&&navigator.onLine===false))tile(E,pov.altitude);if(E.lines)E.lines.visible=pov.altitude>.45; // the simple border lines are too coarse for a close view
-    if(!(st.tick=((st.tick||0)+1)%12)||st.dirty){tidy();E.trim?.()}
+    if(!(st.tick=((st.tick||0)+1)%12)||st.dirty){tidy();if(!isDraggingRef.current)E.trim?.()}
     if(sig===st.sig&&!st.dirty)return;st.sig=sig;st.dirty=performance.now()<(st.settle||0);
     const x=context();if(!x)return;const {g}=x,{focus,heat}=p.current,u=unit(pov.lat,pov.lng),edge=Math.cos(Math.acos(1/(1+pov.altitude))-.02),min=st.min,pts=[],px=pxPerUnit(pov.altitude,h)*1.7453*st.size;
     for(const d of st.rows||[]){const c=d.c,pr=pri(c);if(!pr&&(focus||c.population<min)||d.u[0]*u[0]+d.u[1]*u[1]+d.u[2]*u[2]<edge)continue;
@@ -486,10 +493,19 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
     return best};
   const draw=useCallback(()=>{if(cv.current)p.current.is3d?draw3d():draw2d()},[]);
 
+  // how fast the globe is being turned right now, in radians per millisecond, evened out over a few frames
+  const clock=ms=>{const v=speedRef.current,a=E.c.getAzimuthalAngle(),b=E.c.getPolarAngle(),k=share(ms,35),d=((a-v.a+3*Math.PI)%(2*Math.PI))-Math.PI;v.theta+=(d/ms-v.theta)*k;v.phi+=((b-v.b)/ms-v.phi)*k;v.a=a;v.b=b};
+  const turnWheel=ms=>{const w=wheelRef.current;if(!w.left||!E.wheelTo)return;const part=Math.abs(w.left)<2?w.left:w.left*share(ms,still?1:WHEEL);w.left-=part;const e=new WheelEvent('wheel',{deltaY:part,clientX:w.x,clientY:w.y,cancelable:true});e.eased=true;
+    // then turn the globe by the little it slipped, so the place under the pointer when the wheel started stays there
+    const b=E.wheelTo.getBoundingClientRect(),cam=E.g.camera(),under=()=>(cam.lookAt(0,0,0),cam.updateMatrixWorld(),E.g.toGlobeCoords(w.x-b.left,w.y-b.top)),spot=w.x+','+w.y;
+    if(w.spot!==spot||performance.now()-w.last>250){w.spot=spot;w.at=under()}w.last=performance.now();E.c.zoomToCursor=false;E.wheelTo.dispatchEvent(e);E.c.zoomToCursor=true;
+    // places far from the middle are let go, or the view would swing around the edge of the Earth to hold them
+    if(w.at){const v=E.g.pointOfView(),a=unit(v.lat,v.lng),o=unit(w.at.lat,w.at.lng);if(a[0]*o[0]+a[1]*o[1]+a[2]*o[2]<(part>0?.92:.64))w.at=null}
+    for(let i=0;w.at&&i<3;i++){const now=under();if(!now)return;const v=E.g.pointOfView(),lng=((w.at.lng-now.lng+540)%360+360)%360-180;if(Math.abs(lng)>20)return;E.g.pointOfView({lat:Math.max(-85,Math.min(85,v.lat+w.at.lat-now.lat)),lng:v.lng+lng,altitude:v.altitude},0)}};
   // one frame loop: in 2D it runs only while something moves; in 3D it follows the camera and redraws only when needed
   const kick=useCallback(()=>{st.dirty=true;if(st.raf)return;st.last=0;const loop=ms=>{st.raf=0;const P=p.current,gap=st.last?ms-st.last:33;let busy=P.is3d||!!P.sel&&!still;
       if(!st.last||gap>=(P.is3d?0:30)){
-        if(P.is3d)E.c.autoRotate=P.spin&&!st.hover&&!(st.goal&&ms<st.goal.end);
+        if(P.is3d){E.c.autoRotate=P.spin&&!st.hover&&!isDraggingRef.current&&!(st.goal&&ms<st.goal.end);E.c.dampingFactor=share(gap,isDraggingRef.current?HOLD:GLIDE);if(isDraggingRef.current)clock(gap);turnWheel(gap)}
         else if(st.fly){const f=st.fly;f.t0??=ms;const u=still?1:Math.min(1,(ms-f.t0)/850),e=d3.easeCubicInOut(u);st.rot=[f.from[0]+f.dl*e,f.from[1]+f.dp*e];st.k=f.fk+(f.k-f.fk)*e;st.pan=f.fp+(f.tp-f.fp)*e;if(u===1)st.fly=null}
         else if(P.spin&&!P.flatMap)st.rot=[st.rot[0]+Math.min(gap,60)*.005,st.rot[1]];
         for(const id of new Set([...st.grow.keys(),st.hover]))if(id){const now=st.grow.get(id)||0,to=id===st.hover?1:0,n=still?to:now+(to-now)*(P.is3d?1-Math.exp(-gap/80):.3);if(Math.abs(n-to)<.02)to?st.grow.set(id,1):st.grow.delete(id);else{st.grow.set(id,n);busy=true}}
@@ -498,7 +514,7 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
       if(busy||st.fly||(P.spin&&!P.flatMap))st.raf=requestAnimationFrame(loop)};st.raf=requestAnimationFrame(loop)},[]);
 
   /* ----- moving the view: the same calls drive the 3D camera or the 2D projection ----- */
-  const LOWEST=.06,clampK=k=>Math.max(.8,Math.min(p.current.is3d?(st.box||1.6)/LOWEST:12,k));
+  const LOWEST=.06,clampK=k=>Math.max(p.current.is3d?(st.box||1.6)/ALT_MAX:.8,Math.min(p.current.is3d?(st.box||1.6)/LOWEST:12,k));
   const goal=()=>st.goal&&performance.now()<st.goal.end?st.goal:{...E.g.pointOfView(),k:kNow()};
   const aim=(o,ms)=>{const el=cv.current,g={...goal(),...o};g.k=clampK(g.k);g.lat=Math.max(-85,Math.min(85,g.lat));g.lng=((g.lng+540)%360+360)%360-180;const t=still?0:ms;g.end=performance.now()+t;st.goal=g;E.g.pointOfView({lat:g.lat,lng:g.lng,altitude:fitAlt(el.clientWidth,el.clientHeight)/g.k},t);kick()};
   const level=()=>p.current.is3d?goal().k:st.k;
@@ -508,10 +524,23 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   const zoom=f=>{setTip(null);if(p.current.is3d)return aim({k:goal().k*f},250);st.fly=null;st.k=clampK(st.k*f);kick()};
 
   // attach the shared 3D Earth while the globe is showing, and rest it otherwise
-  useLayoutEffect(()=>{if(!is3d)return;const box=host.current,fit=()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h||st.box&&w===st.bw&&h===st.bh)return;st.bw=w;st.bh=h;const k=st.box?st.box/E.g.pointOfView().altitude:1,a=fitAlt(w,h);st.box=a;E.g.width(w).height(h);const dpr=Math.min(window.devicePixelRatio||1,2);E.g.renderer().setPixelRatio(dpr);E.res.value={x:w*dpr,y:h*dpr};E.wide.value=1.4*dpr;sharpness(E);E.c.minDistance=104;E.c.maxDistance=100*(1+a/.8);E.g.pointOfView({altitude:a/clampK(k)},0);kick()};
+  useLayoutEffect(()=>{if(!is3d)return;const box=host.current,fit=()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h||st.box&&w===st.bw&&h===st.bh)return;st.bw=w;st.bh=h;const k=st.box?st.box/E.g.pointOfView().altitude:1,a=fitAlt(w,h);st.box=a;E.g.width(w).height(h);const dpr=Math.min(window.devicePixelRatio||1,2);E.g.renderer().setPixelRatio(dpr);E.res.value={x:w*dpr,y:h*dpr};E.wide.value=1.4*dpr;sharpness(E);E.g.pointOfView({altitude:a/clampK(k)},0);kick()};
     st.box=0;st.sig='';st.goal=null;box.append(E.el);E.g.resumeAnimation();E.g.pointOfView({lat:18,lng:20,altitude:2},0);fit();
     const ro=new ResizeObserver(fit);ro.observe(box);
     return()=>{ro.disconnect();E.c.autoRotate=false;E.g.htmlElementsData([]).pauseAnimation();E.el.remove()}},[is3d]);
+  /* the handshake with OrbitControls. It also reports every wheel step as a start and an end, told apart by its state (-1 = nothing held).
+     While the globe is held nothing else runs: no hover search, no tooltip, no turning, no React update. */
+  useEffect(()=>{if(!is3d)return;const c=E.c,left=c._sphericalDelta,surface=E.g.renderer().domElement;
+    const start=()=>{if(c.state===-1||isDraggingRef.current)return;isDraggingRef.current=true;speedRef.current={theta:0,phi:0,a:c.getAzimuthalAngle(),b:c.getPolarAngle()};c.autoRotate=false;wheelRef.current.left=0;st.goal=null;st.over=null;left?.set(0,0,0);c.dampingFactor=share(16,HOLD);if(st.hover||p.current.tip)leave()};
+    const end=()=>{if(!isDraggingRef.current)return;isDraggingRef.current=false;
+      // the globe carries on at the speed it was being turned, and fades out
+      const v=speedRef.current,most=x=>Math.max(-1.2,Math.min(1.2,x*GLIDE*.9));c.dampingFactor=share(16,GLIDE);if(still)left?.set(0,0,0);else left?.set(0,most(v.phi),most(v.theta));
+      if(st.moved>4&&p.current.spin)setSpin(false);kick()};
+    // a mouse wheel moves in big steps; they are collected here and passed on in small ones, frame by frame
+    const wheel=e=>{if(e.eased)return;e.preventDefault();e.stopPropagation();if(isDraggingRef.current)return;const w=wheelRef.current,d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?100:1)*(e.ctrlKey?10:1);
+      if(d*w.left<0)w.left=0;w.left=Math.max(-900,Math.min(900,w.left+Math.max(-150,Math.min(150,d))));w.x=e.clientX;w.y=e.clientY;st.goal=null;if(st.hover||p.current.tip)leave();kick()};
+    c.addEventListener('start',start);c.addEventListener('end',end);E.el.addEventListener('wheel',wheel,{capture:true,passive:false});E.wheelTo=surface;
+    return()=>{c.removeEventListener('start',start);c.removeEventListener('end',end);E.el.removeEventListener('wheel',wheel,{capture:true});isDraggingRef.current=false;wheelRef.current.left=0}},[is3d]);
   useEffect(()=>{if(is3d){st.settle=performance.now()+150;beacons()}},[is3d,heat,cities,codes,metric,scale,focus]);
   const pinKey=pins.join();useEffect(()=>{st.pinned=new Set(pins);if(is3d)spot()},[is3d,heat,cities,sel,pinKey]);
   useEffect(()=>{if(!is3d)return;E.onPick=e=>{st.picked=performance.now();const q=hit(e);if(q)onSel(q.c.id)};return()=>{E.onPick=null}});
@@ -526,7 +555,9 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
     // rate: population-weighted average of the country's cities; total cases: its average city
     const m=new Map();for(const c of pool){const o=m.get(c.country)||[0,0,0,0],v=val(c,codes,metric);m.set(c.country,[o[0]+v*c.population,o[1]+c.population,o[2]+v,o[3]+1])}
     st.rates=new Map([...m].map(([k,[a,b,s,n]])=>[k,metric==='rate'?a/b:s/n]));shade();
-    E.onAlt=alt=>{tile(E,alt);const m=labelMin(alt);if(m!==st.min){st.min=m;st.dirty=true}if(heat)return;if(Math.round(Math.max(0,Math.min(1,(alt-NEAR)/(MACRO-NEAR)))*12)/12!==st.fade)shade()};return()=>{E.onAlt=null}},[is3d,heat,night,pool,codes,metric,scale]);
+    E.onAlt=alt=>{if(alt===altRef.current)return;altRef.current=alt;tile(E,alt); // turning does not change the height, so it stops here; React hears only of the step between plain picture and tiles
+      const m=labelMin(alt);if(m!==st.min){st.min=m;st.dirty=true}if(heat)return; // names change in steps, at 1.35, 0.75, 0.4 and 0.2
+      if(Math.round(Math.max(0,Math.min(1,(alt-NEAR)/(MACRO-NEAR)))*12)/12!==st.fade)shade()};return()=>{E.onAlt=null}},[is3d,heat,night,pool,codes,metric,scale]);
   useEffect(()=>{if(!is3d||!arcs)return;const hub=HUBS.map(n=>pool.find(c=>c.name===n)),near=new Set(cities.map(c=>c.id)),col=c=>tint(scale.color(val(c,codes,metric)),.75);
     E.g.arcsData(ROUTES.map(([i,j],n)=>[hub[i],hub[j],n]).filter(([a,b])=>a&&b&&(near.has(a.id)||near.has(b.id))).map(([a,b,n])=>({aLat:a.lat,aLng:a.lng,bLat:b.lat,bLng:b.lng,gap:(n*.37)%1,color:[col(a),col(b)]})));
     return()=>{E.g.arcsData([])}},[is3d,arcs,pool,cities,codes,metric,scale]);
@@ -562,11 +593,10 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   const up=e=>{const tap=ptr.has(e.pointerId)&&st.moved<=6&&ptr.size===1;ptr.delete(e.pointerId);if(!tap)return;const pick=()=>{const q=hit(e);if(q)onSel(q.c.id)};if(!is3d)return pick();
     // onGlobeClick answers clean clicks; it ignores a click if the mouse slips by a pixel, or a very quick tap, so those are caught here
     const t=performance.now();setTimeout(()=>{if(!(st.picked>=t))pick()},60)};
-  const point3=e=>{const {clientX,clientY,pointerType}=e;st.over={clientX,clientY,pointerType};if(!st.look)st.look=requestAnimationFrame(()=>{st.look=0;if(st.over&&cv.current&&p.current.is3d)point(st.over)})}; // once per frame at most
-  // 3D: globe.controls() does the dragging and pinching; these only tell a tap from a drag
+  const point3=e=>{const {clientX,clientY,pointerType}=e;st.over={clientX,clientY,pointerType};if(!st.look)st.look=requestAnimationFrame(()=>{st.look=0;if(st.over&&cv.current&&p.current.is3d&&!isDraggingRef.current)point(st.over)})}; // once per frame at most
+  // 3D: globe.controls() does the dragging and pinching (see the handshake above); these only tell a tap from a drag
   const down3=e=>{ptr.set(e.pointerId,[e.clientX,e.clientY]);st.moved=ptr.size>1?99:0;st.goal=null;setTip(null);cv.current.focus({preventScroll:true})};
-  const move3=e=>{const a=ptr.get(e.pointerId);if(!a){if(e.pointerType!=='touch')point3(e);return}st.over=null;st.moved+=Math.abs(e.clientX-a[0])+Math.abs(e.clientY-a[1]);ptr.set(e.pointerId,[e.clientX,e.clientY]);if(st.moved>4){if(st.hover){st.hover=null;kick()}if(spin)setSpin(false)}};
-  const wheel3=()=>{st.goal=null;if(st.hover||tip)leave()};
+  const move3=e=>{const a=ptr.get(e.pointerId);if(!a){if(e.pointerType!=='touch')point3(e);return}st.over=null;st.moved+=Math.abs(e.clientX-a[0])+Math.abs(e.clientY-a[1]);ptr.set(e.pointerId,[e.clientX,e.clientY])};
   const key=e=>{const m={ArrowLeft:[12,0],ArrowRight:[-12,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];
     if(m){e.preventDefault();setSpin(false);
       if(is3d){const g=goal(),z=Math.max(1,g.k);aim({lng:g.lng-m[0]/z,lat:g.lat-m[1]/z},180);return}
@@ -575,7 +605,7 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   const tc=tip&&cities.find(c=>c.id===tip.id),top=tc&&topOf(tc,codes);
   const tool=(n,name,fn,pressed)=>html`<button class="icon" id=${pressed==null?undefined:n==='route'?'arcs-toggle':'night-toggle'} aria-label=${name} title=${name} aria-pressed=${pressed} onClick=${fn}><${Icon} n=${n}/></button>`;
   return html`<section class="stage" aria-label="City map"><div class="world">
-    ${is3d&&html`<div ref=${host} id="globe-3d" style=${{position:'absolute',inset:0}} onPointerDown=${down3} onPointerMove=${move3} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onWheel=${wheel3}/>`}
+    ${is3d&&html`<div ref=${host} id="globe-3d" style=${{position:'absolute',inset:0}} onPointerDown=${down3} onPointerMove=${move3} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave}/>`}
     <canvas ref=${cv} id="globe-canvas" style=${{pointerEvents:is3d?'none':'auto'}} tabIndex="0" role="img" aria-label="World map of ${cities.length} cities. Arrow keys rotate, plus and minus zoom. The rankings table lists the same cities." onPointerDown=${down} onPointerMove=${move_} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onKeyDown=${key}/>
     ${tc&&html`<div class="tip num" key=${tc.id} style=${{left:tip.x,top:tip.y}}><div class="row"><h3>${tc.name}</h3></div><span class="mute">${tc.country}</span>
       <div class="row"><span class="mute">Population</span><b>${short(tc.population)}</b></div><div class="row"><span class="mute">Air (PM2.5)</span><${Air} v=${tc.pm25} note/></div><div class="row"><span class="mute">Rate per 100k</span><b>${int(sum(tc,codes))}</b></div>${metric==='total'&&html`<div class="row"><span class="mute">Estimated cases</span><b>${short(val(tc,codes,'total'))}</b></div>`}
