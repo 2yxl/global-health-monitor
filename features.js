@@ -28,17 +28,19 @@ function Simulator({sim,setSim,on,setOn,saved,byLever,label,count,close}){
     <div class="simgrid"><div class="levers">${LEVERS.map(l=>html`<div class="lever" key=${l.id} style=${{'--c':CAT[l.cat].color,'--p':sim[l.id]+'%'}}><label for=${'sim-'+l.id}><b>${l.name}</b><output class="num">${sim[l.id]}%</output></label>
         <input type="range" id=${'sim-'+l.id} min="0" max="100" step="5" value=${sim[l.id]} aria-valuetext="${sim[l.id]} percent" onInput=${e=>{setSim({...sim,[l.id]:+e.target.value});setOn(true)}} onChange=${()=>{}}/>
         <div class="meta num"><span>${l.hint}</span>${Object.entries(l.cuts).map(([k,c])=>html`<span key=${k}><${Code} c=${k} bare/> ${sim[l.id]?'−'+(sim[l.id]*c).toFixed(1).replace('.0','')+'%':'no change'}</span>`)}</div></div>`)}</div>
-      <div class="gain" aria-live="polite"><span>Projected Cases Prevented</span><b class="num">${short(saved)}</b><p class="small">${label}, ${count} ${count===1?'city':'cities'} in view</p><ul class="num">${LEVERS.map(l=>html`<li key=${l.id}><i class="sw" style=${{background:CAT[l.cat].color}}/>${l.cat==='Infectious'?'Vaccination & sanitation':l.cat}<b>${short(byLever[l.id])}</b></li>`)}</ul></div></div>
+      <div class="gain" aria-live="polite"><span>Projected Cases Prevented</span><b class="num">${short(saved)}</b><p class="small">${label}, ${int(count)} ${count===1?'city':'cities'} in view</p><ul class="num">${LEVERS.map(l=>html`<li key=${l.id}><i class="sw" style=${{background:CAT[l.cat].color}}/>${l.cat==='Infectious'?'Vaccination & sanitation':l.cat}<b>${short(byLever[l.id])}</b></li>`)}</ul></div></div>
     <details class="small mute"><summary>How the projection works</summary><p>Each rate falls in a straight line with its slider. At 100%, the assumed falls are COPD 40%, asthma 25%, coronary disease 35%, hypertension 30%, type 2 diabetes 30%, influenza 45% and gastroenteritis 50%. These are round teaching assumptions, not results from a study, and they ignore timing, cost and overlap between programs.</p></details></section>`;
 }
 
 /* ---------- comparator ---------- */
-const HUES=['#e24d8b','#9887ef','#d28e05','#f1f5f9'],DASH=['','7 4','2 4','10 3 2 3'],MAX=4;
+const AZ=new Intl.Collator('en').compare,HUES=['#e24d8b','#9887ef','#d28e05','#f1f5f9'],DASH=['','7 4','2 4','10 3 2 3'],MAX=4;
 function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,onOpen,onCode,simOn}){
   const [more,setMore]=useState(false),[span,setSpan]=useState('years');
   const picks=pins.map(id=>all.find(c=>c.id===id)).filter(Boolean),keys=picks.map((c,i)=>[c.name,HUES[i]]);
   const catCodes=useMemo(()=>Object.fromEntries(CATS.map(k=>[k.id,[...ICD.values()].filter(m=>m.category===k.id).map(m=>m.code)])),[data]);
-  const add=picks.length<MAX&&html`<select id="add-city" aria-label="Pin a city" value="" onChange=${e=>e.target.value&&setPins([...picks.map(c=>c.id),e.target.value])}><option value="">Pin a city</option>${[...all].filter(c=>!pins.includes(c.id)).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>html`<option key=${c.id} value=${c.id}>${c.name}, ${c.country}</option>`)}</select>`;
+  // thousands of options are built once, not on every slider move
+  const names=useMemo(()=>all.map(c=>({id:c.id,t:`${c.name}, ${c.country}`})).sort((a,b)=>AZ(a.t,b.t)),[data]),opts=useMemo(()=>names.filter(c=>!pins.includes(c.id)).map(c=>html`<option key=${c.id} value=${c.id}>${c.t}</option>`),[names,pins]);
+  const add=picks.length<MAX&&html`<select id="add-city" aria-label="Pin a city" value="" onChange=${e=>e.target.value&&setPins([...picks.map(c=>c.id),e.target.value])}><option value="">Pin a city</option>${opts}</select>`;
   if(!picks.length)return html`<div class="view"><div class="card"><${Empty} title="No cities pinned yet"><p>Press Pin to Compare on any city, or choose one here.</p><div style=${{marginTop:14}}>${add}</div><//></div></div>`;
   const narrow=codes.length<[...ICD.keys()].length&&codes.length>2;
   const axes=narrow?codes.map(k=>({name:k,full:ICD.get(k).name,cs:[k]})):CATS.map(k=>({name:k.id.replace('Neurological/','Neuro/'),full:k.id,cs:catCodes[k.id]}));
@@ -64,19 +66,40 @@ function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,o
       ${picks.map((c,i)=>html`<${R.Line} key=${c.id} dataKey=${c.id} name=${c.name} stroke=${HUES[i]} strokeWidth=${2.4} strokeDasharray=${DASH[i]} dot=${series.length<4?{r:4,fill:HUES[i]}:false} activeDot=${{r:5}} connectNulls isAnimationActive=${false}/>`)}${span==='years'&&year<NOW&&html`<${R.ReferenceLine} x=${String(year)} stroke="#f8fafc" strokeDasharray="3 3"/>`}<//><//></section></div>`;
 }
 
+/* ---------- pages of 50 for long tables ---------- */
+const PAGE=50;
+function usePages(items,onTurn){
+  const [page,setPage]=useState(0),last=Math.max(0,Math.ceil(items.length/PAGE)-1),at=Math.min(page,last);
+  useEffect(()=>{setPage(0);onTurn?.()},[items]); // a new filter or sort starts at the top again
+  return {rows:items.slice(at*PAGE,(at+1)*PAGE),total:items.length,at,last,turn:n=>{setPage(Math.max(0,Math.min(last,at+n)));onTurn?.()}}}
+const Pager=({total,at,last,turn})=>html`<nav class="acts pager num" style=${{padding:16}} aria-label="Table pages"><span aria-live="polite">Showing ${int(at*PAGE+1)}–${int(Math.min(total,(at+1)*PAGE))} of ${int(total)}</span>
+  ${last>0&&html`<button class="btn" disabled=${at===0} onClick=${()=>turn(-1)}>Previous</button><span class="mute small">Page ${at+1} of ${last+1}</span><button class="btn" disabled=${at===last} onClick=${()=>turn(1)}>Next</button>`}</nav>`;
+
 /* ---------- population vs prevalence ---------- */
 const RC={Africa:['#338ced','circle'],Asia:['#e76624','square'],Europe:['#00a888','triangle'],'North America':['#d28e05','diamond'],'South America':['#e24d8b','star'],Oceania:['#9887ef','wye']};
 const SYM={circle:d3.symbolCircle,square:d3.symbolSquare,triangle:d3.symbolTriangle,diamond:d3.symbolDiamond,star:d3.symbolStar,wye:d3.symbolWye};
 const sym=(k,s)=>d3.symbol(SYM[k],s)();
+/* Thousands of points: each region is one path instead of one element per city, and the nearest point to the pointer is found by hand. */
+const trace=(k,size,pts)=>{const o=d3.path(),kind=SYM[k];let x=0,y=0;const c={moveTo:(a,b)=>o.moveTo(a+x,b+y),lineTo:(a,b)=>o.lineTo(a+x,b+y),arc:(a,b,...r)=>o.arc(a+x,b+y,...r),rect:(a,b,w,h)=>o.rect(a+x,b+y,w,h),closePath:()=>o.closePath()};for(const p of pts){x=p.px;y=p.py;kind.draw(c,size)}return String(o)};
+function Cloud({groups,size,height,margin,xDomain,xAxis,extra,deps,tip,onOpen}){
+  const at=useRef([]),box=useRef(),[h,setH]=useState(null);useEffect(()=>setH(null),deps);
+  const chart=useMemo(()=>{const all=groups.flatMap(g=>g[1]),[a,b]=d3.extent(all,d=>d.y),y=d3.scaleLinear([a===b?a-1:a,a===b?b+1:b],[0,1]).nice(6),yt=y.ticks(6),yd=y.domain(),ends=[{x:xDomain[0],y:yd[0]},{x:xDomain[1],y:yd[1]}];
+    const dots=({xAxisMap,yAxisMap})=>{const X=Object.values(xAxisMap)[0].scale,Y=Object.values(yAxisMap)[0].scale;for(const d of all){d.px=X(d.x);d.py=Y(d.y)}at.current=all;
+      return html`<g class="cloud">${groups.map(([r,pts])=>html`<path key=${r} d=${trace(RC[r][1],size,pts)} fill=${RC[r][0]} fillOpacity=${all.length>1200?.72:.85} stroke=${all.length>1200?"none":"#1c2740"}/>`)}</g>`};
+    return html`<${R.ResponsiveContainer} width="100%" height=${height}><${R.ScatterChart} margin=${margin}><${R.CartesianGrid} stroke=${GRID}/><${R.XAxis} type="number" dataKey="x" domain=${xDomain} allowDataOverflow ...${axis} ...${xAxis}/><${R.YAxis} type="number" dataKey="y" width=${56} domain=${yd} ticks=${yt} tickFormatter=${tick} ...${axis} axisLine=${false}/>
+      <${R.Scatter} data=${ends} shape=${()=>html`<g/>`} isAnimationActive=${false}/><${R.Customized} component=${dots}/>${extra}<//><//>`},deps);
+  const find=e=>{const b=box.current.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;let best=null,bd=e.pointerType==='touch'?26:16;for(const d of at.current){const n=Math.hypot(d.px-x,d.py-y);if(n<bd){bd=n;best=d}}return best&&{d:best,x:Math.min(e.clientX+16,innerWidth-300),y:Math.min(e.clientY+14,innerHeight-190)}};
+  return html`<div ref=${box} style=${{position:'relative',cursor:h?'pointer':'default'}} onPointerMove=${e=>setH(find(e))} onPointerLeave=${()=>setH(null)} onClick=${e=>{const f=h||find(e);if(f)onOpen(f.d.id)}}>${chart}
+    ${h&&html`<svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true" style=${{position:'absolute',left:h.d.px-12,top:h.d.py-12,pointerEvents:'none'}}><circle r="9" fill="none" stroke="#f8fafc" strokeWidth="2.2"/></svg><div class="ctip float num" style=${{left:h.x,top:h.y}}>${tip(h.d)}</div>`}</div>`}
+const RegionKeys=({g,children})=>html`<ul class="keys">${g.map(([r])=>html`<li key=${r}><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d=${sym(RC[r][1],60)} fill=${RC[r][0]}/></svg>${r}</li>`)}${children}</ul>`;
+const dotSize=n=>n>1200?26:n>250?48:95;
 function Scatter({list,codes,label,onOpen}){
-  const g=REGIONS.map(r=>[r,list.filter(c=>c.region===r).map(c=>({id:c.id,name:c.name,country:c.country,x:c.population,y:sum(c,codes),t:topOf(c,codes)}))]).filter(x=>x[1].length);
-  const pt=r=>p=>html`<path d=${sym(RC[r][1],list.length>250?48:95)} transform="translate(${p.cx},${p.cy})" fill=${RC[r][0]} fillOpacity=".85" stroke="#1c2740" style=${{cursor:'pointer'}}/>`;
-  const lx=list.length?d3.extent(list,c=>c.population):[1e5,1e7],dom=[Math.min(lx[0]*.8,1e6),lx[1]*1.2];
-  return html`<section class="card box" id="scatter"><header><div><h2>Population vs. prevalence</h2><p class="mute small">${label}, rate per 100,000. Population uses a log scale. Select a point to open the city.</p></div></header>
-    <ul class="keys">${g.map(([r])=>html`<li key=${r}><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d=${sym(RC[r][1],60)} fill=${RC[r][0]}/></svg>${r}</li>`)}</ul>
-    ${list.length?html`<${R.ResponsiveContainer} width="100%" height=${540}><${R.ScatterChart} margin=${{top:8,right:20,left:0,bottom:18}}><${R.CartesianGrid} stroke=${GRID}/><${R.XAxis} type="number" dataKey="x" scale="log" domain=${dom} allowDataOverflow ticks=${[2e5,5e5,1e6,2e6,5e6,1e7,2e7,4e7].filter(t=>t>=dom[0]&&t<=dom[1])} tickFormatter=${tick} ...${axis} label=${{value:'City population',position:'insideBottom',offset:-12,fill:MUTE,fontSize:13}}/><${R.YAxis} type="number" dataKey="y" width=${56} domain=${['auto','auto']} tickFormatter=${tick} ...${axis} axisLine=${false}/><${R.ZAxis} range=${[95,95]}/>
-      <${R.Tooltip} cursor=${{strokeDasharray:'3 4',stroke:MUTE}} content=${({active,payload})=>{const d=active&&payload?.[0]?.payload;return d?html`<div class="ctip num"><b>${d.name}, ${d.country}</b><div class="row"><span>Population</span><b>${short(d.x)}</b></div><div class="row"><span>Rate per 100k</span><b>${int(d.y)}</b></div>${d.t&&html`<p style=${{marginTop:8}}><span class="mute">Top condition</span><br/>${d.t.condition_name} <${Code} c=${d.t.icd10_code}/></p>`}</div>`:null}}/>
-      ${g.map(([r,d])=>html`<${R.Scatter} key=${r} name=${r} data=${d} shape=${pt(r)} isAnimationActive=${false} onClick=${p=>onOpen(p.id||p.payload?.id)}/>`)}<//><//>`:html`<${Empty} title="No cities to plot">Clear the search or pick another region.<//>`}</section>`;
+  const g=useMemo(()=>REGIONS.map(r=>[r,list.filter(c=>c.region===r).map(c=>({id:c.id,c,x:c.population,y:sum(c,codes)}))]).filter(x=>x[1].length),[list,codes]);
+  const lx=list.length?d3.extent(list,c=>c.population):[1e5,1e7],dom=[lx[0]*.85,lx[1]*1.2];
+  return html`<section class="card box" id="scatter"><header><div><h2>Population vs. prevalence</h2><p class="mute small">${label}, rate per 100,000. Population uses a log scale. Select a point to open the city.</p></div></header><${RegionKeys} g=${g}/>
+    ${list.length?html`<${Cloud} groups=${g} size=${dotSize(list.length)} height=${540} margin=${{top:8,right:20,left:0,bottom:18}} xDomain=${dom} deps=${[g]} onOpen=${onOpen}
+      xAxis=${{scale:'log',ticks:[2e5,5e5,1e6,2e6,5e6,1e7,2e7,4e7].filter(t=>t>=dom[0]&&t<=dom[1]),tickFormatter:tick,label:{value:'City population',position:'insideBottom',offset:-12,fill:MUTE,fontSize:13}}}
+      tip=${d=>{const t=topOf(d.c,codes);return html`<b>${d.c.name}, ${d.c.country}</b><div class="row"><span>Population</span><b>${short(d.x)}</b></div><div class="row"><span>Rate per 100k</span><b>${int(d.y)}</b></div>${t&&html`<p style=${{marginTop:8}}><span class="mute">Top condition</span><br/>${t.condition_name} <${Code} c=${t.icd10_code}/></p>`}`}}/>`:html`<${Empty} title="No cities to plot">Clear the search or pick another region.<//>`}</section>`;
 }
 
 /* ---------- timeline ---------- */
@@ -90,19 +113,17 @@ const LUNG={both:['COPD + Asthma',['J44.9','J45.909']],copd:['COPD',['J44.9']],a
 const pearson=p=>{const mx=d3.mean(p,d=>d.x),my=d3.mean(p,d=>d.y),a=d3.sum(p,d=>(d.x-mx)*(d.y-my)),b=Math.sqrt(d3.sum(p,d=>(d.x-mx)**2)*d3.sum(p,d=>(d.y-my)**2));return b?{r:a/b,m:a/d3.sum(p,d=>(d.x-mx)**2),my,mx}:null};
 function AirScatter({list,year,onOpen}){
   const [kind,setKind]=useState('both'),[name,cs]=LUNG[kind];
-  const pts=list.filter(c=>cs.some(k=>c.by[k])).map(c=>({id:c.id,name:c.name,country:c.country,region:c.region,x:c.pm25,y:sum(c,cs),copd:c.by['J44.9']?.rate_per_100k,asthma:c.by['J45.909']?.rate_per_100k})),fit=pts.length>=5?pearson(pts):null;
-  const g=REGIONS.map(r=>[r,pts.filter(d=>d.region===r)]).filter(x=>x[1].length),max=d3.max(pts,d=>d.x)||50,top=Math.max(20,Math.ceil(max/10)*10),lo=d3.min(pts,d=>d.x)||0;
-  const pt=r=>p=>html`<path d=${sym(RC[r][1],95)} transform="translate(${p.cx},${p.cy})" fill=${RC[r][0]} fillOpacity=".85" stroke="#1c2740" style=${{cursor:'pointer'}}/>`;
+  const {pts,fit,g}=useMemo(()=>{const pts=list.filter(c=>cs.some(k=>c.by[k])).map(c=>({id:c.id,name:c.name,country:c.country,region:c.region,x:c.pm25,y:sum(c,cs),copd:c.by['J44.9']?.rate_per_100k,asthma:c.by['J45.909']?.rate_per_100k}));return {pts,fit:pts.length>=5?pearson(pts):null,g:REGIONS.map(r=>[r,pts.filter(d=>d.region===r)]).filter(x=>x[1].length)}},[list,kind]);
+  const max=d3.max(pts,d=>d.x)||50,top=Math.max(20,Math.ceil(max/10)*10),lo=d3.min(pts,d=>d.x)||0;
   const how=fit&&(Math.abs(fit.r)<.1?'almost no':Math.abs(fit.r)<.3?'a weak':Math.abs(fit.r)<.6?'a moderate':'a strong')+(Math.abs(fit.r)<.1?' link':fit.r>0?' upward link':' downward link');
   return html`<section class="card box" id="air-scatter"><header><div><h2>Air quality (PM2.5) vs. respiratory burden</h2><p class="mute small">${name} per 100,000${year<NOW?` in ${year}`:''}, against annual mean PM2.5. Select a point to open the city.</p></div>
       <div class="seg" role="group" aria-label="Respiratory condition">${Object.entries(LUNG).map(([k,[n]])=>html`<button key=${k} aria-pressed=${kind===k} onClick=${()=>setKind(k)}>${n}</button>`)}</div></header>
-    <ul class="keys">${g.map(([r])=>html`<li key=${r}><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d=${sym(RC[r][1],60)} fill=${RC[r][0]}/></svg>${r}</li>`)}<li>${cs.map(k=>html`<${Code} key=${k} c=${k}/>`)}</li></ul>
-    ${pts.length?html`<${R.ResponsiveContainer} width="100%" height=${440}><${R.ScatterChart} margin=${{top:22,right:20,left:0,bottom:18}}><${R.CartesianGrid} stroke=${GRID}/><${R.XAxis} type="number" dataKey="x" domain=${[0,top]} tickCount=${6} ...${axis} label=${{value:'Annual mean PM2.5 (µg/m³)',position:'insideBottom',offset:-12,fill:MUTE,fontSize:13}}/><${R.YAxis} type="number" dataKey="y" width=${56} domain=${['auto','auto']} tickFormatter=${tick} ...${axis} axisLine=${false}/><${R.ZAxis} range=${[95,95]}/>
-      ${[[5,innerWidth<600?'5':'WHO 5'],[15,'15'],[35,'35']].filter(x=>x[0]<=top).map(([x,l])=>html`<${R.ReferenceLine} key=${x} x=${x} stroke="#f8fafc" strokeOpacity=${x===5?.8:.35} strokeDasharray="4 4" label=${{value:l,position:'top',fill:MUTE,fontSize:12}}/>`)}
-      ${fit&&html`<${R.ReferenceLine} segment=${[lo,max].map(x=>({x,y:fit.my+fit.m*(x-fit.mx)}))} stroke="#fdba8c" strokeWidth=${2.2} ifOverflow="hidden"/>`}
-      <${R.Tooltip} cursor=${{strokeDasharray:'3 4',stroke:MUTE}} content=${({active,payload})=>{const d=active&&payload?.[0]?.payload;return d?html`<div class="ctip num"><b>${d.name}, ${d.country}</b><${Air} v=${d.x}/><div class="row" style=${{marginTop:8}}><span>COPD <${Code} c="J44.9" bare/></span><b>${d.copd==null?'–':int(d.copd)}</b></div><div class="row"><span>Asthma <${Code} c="J45.909" bare/></span><b>${d.asthma==null?'–':int(d.asthma)}</b></div></div>`:null}}/>
-      ${g.map(([r,d])=>html`<${R.Scatter} key=${r} name=${r} data=${d} shape=${pt(r)} isAnimationActive=${false} onClick=${p=>onOpen(p.id||p.payload?.id)}/>`)}<//><//>
-      ${fit&&html`<p class="fit"><b class="num">r = ${fit.r.toFixed(2)}</b> across ${pts.length} cities: ${how}. ${fit.r<-.1?'That does not mean dirty air protects lungs. Asthma is diagnosed far more often in richer countries, which also tend to have cleaner air, and older populations raise COPD.':'Diagnosis rates, age and smoking differ between places too, so this alone does not show cause.'} Both axes here are modeled estimates, so treat the pattern as a teaching example, not evidence.</p>`}`:html`<${Empty} title="No cities to plot">Clear the search or pick another region.<//>`}</section>`;
+    <${RegionKeys} g=${g}><li>${cs.map(k=>html`<${Code} key=${k} c=${k}/>`)}</li><//>
+    ${pts.length?html`<${Cloud} groups=${g} size=${dotSize(pts.length)} height=${440} margin=${{top:22,right:20,left:0,bottom:18}} xDomain=${[0,top]} deps=${[g]} onOpen=${onOpen}
+      xAxis=${{tickCount:6,label:{value:'Annual mean PM2.5 (µg/m³)',position:'insideBottom',offset:-12,fill:MUTE,fontSize:13}}}
+      extra=${[...[[5,innerWidth<600?'5':'WHO 5'],[15,'15'],[35,'35']].filter(x=>x[0]<=top).map(([x,l])=>html`<${R.ReferenceLine} key=${x} x=${x} stroke="#f8fafc" strokeOpacity=${x===5?.8:.35} strokeDasharray="4 4" label=${{value:l,position:'top',fill:MUTE,fontSize:12}}/>`),fit&&html`<${R.ReferenceLine} key="fit" isFront segment=${[lo,max].map(x=>({x,y:fit.my+fit.m*(x-fit.mx)}))} stroke="#fdba8c" strokeWidth=${2.2} ifOverflow="hidden"/>`]}
+      tip=${d=>html`<b>${d.name}, ${d.country}</b><${Air} v=${d.x}/><div class="row" style=${{marginTop:8}}><span>COPD <${Code} c="J44.9" bare/></span><b>${d.copd==null?'–':int(d.copd)}</b></div><div class="row"><span>Asthma <${Code} c="J45.909" bare/></span><b>${d.asthma==null?'–':int(d.asthma)}</b></div>`}/>
+      ${fit&&html`<p class="fit"><b class="num">r = ${fit.r.toFixed(2)}</b> across ${int(pts.length)} cities: ${how}. ${fit.r<-.1?'That does not mean dirty air protects lungs. Asthma is diagnosed far more often in richer countries, which also tend to have cleaner air, and older populations raise COPD.':'Diagnosis rates, age and smoking differ between places too, so this alone does not show cause.'} Both axes here are modeled estimates, so treat the pattern as a teaching example, not evidence.</p>`}`:html`<${Empty} title="No cities to plot">Clear the search or pick another region.<//>`}</section>`;
 }
 
 /* ---------- ICD-10 chapter treemap ---------- */
@@ -112,7 +133,7 @@ function Chapters({list,codes,label,onCode}){
   const all=d3.sum(tree,c=>c.total),fill=(cat,num)=>d3.interpolateRgb(CAT[cat].color,'#0f172a')(num==='VI'?.55:.38);
   const cell=p=>{const {x,y,width:w,height:h,depth,code,name,cat,num,size}=p;if(depth!==2||w<=0||h<=0)return html`<g/>`;const f=name.replace(/^.*\((COPD)\)$/,'$1').replace(' Mellitus',''),fit=w>f.length*7.2+14;
     return html`<g style=${{cursor:'pointer'}} onClick=${()=>onCode(code)}><rect x=${x+1} y=${y+1} width=${Math.max(0,w-2)} height=${Math.max(0,h-2)} rx="6" fill=${fill(cat,num)} stroke="none"/>${w>62&&h>26&&html`<text x=${x+9} y=${y+20} fill="#fff" stroke="none" fontSize="13" fontWeight="600">${fit?f:code}</text>`}${w>62&&h>46&&html`<text x=${x+9} y=${y+38} fill="#e2e8f0" stroke="none" fontSize="13">${fit&&w>(code.length+short(size).length+2)*7.8+16?code+'  ':''}${short(size)}</text>`}</g>`};
-  return html`<section class="card box" id="chapters"><header><div><h2>Case volume by ICD-10 chapter</h2><p class="mute small">${label}, estimated cases across ${list.length} ${list.length===1?'city':'cities'}. Area shows volume. Select a tile to filter by its code.</p></div></header>
+  return html`<section class="card box" id="chapters"><header><div><h2>Case volume by ICD-10 chapter</h2><p class="mute small">${label}, estimated cases across ${int(list.length)} ${list.length===1?'city':'cities'}. Area shows volume. Select a tile to filter by its code.</p></div></header>
     ${tree.length?html`<${R.ResponsiveContainer} width="100%" height=${330}><${R.Treemap} data=${tree} dataKey="size" nameKey="name" aspectRatio=${1.5} stroke="none" isAnimationActive=${false} content=${cell}><${R.Tooltip} content=${({active,payload})=>{const d=active&&payload?.[0]?.payload;return d?.code?html`<div class="ctip num"><b>${d.name}</b><${Code} c=${d.code}/><p class="mute" style=${{margin:'8px 0'}}>Chapter ${d.num}: ${d.title} (${d.range})</p><div class="row"><span>Estimated cases</span><b>${short(d.size)}</b></div><div class="row"><span>Share of all shown</span><b>${(d.size/all*100).toFixed(1)}%</b></div></div>`:null}}/><//><//>
     <ul class="chap num">${tree.map(c=>html`<li key=${c.num}><i class="sw" style=${{background:fill(c.cat,c.num)}}/><span class="icd">${c.range}</span><span>${c.title}</span><b>${short(c.total)}</b><span class="mute">${(c.total/all*100).toFixed(1)}%</span></li>`)}</ul>`:html`<${Empty} title="No cases to show">Clear the search or pick another region.<//>`}</section>`;
 }
@@ -176,7 +197,7 @@ function Brief({year,url,city,data,simOn,close,saveFile}){
 }
 
 /* ---------- tour ---------- */
-const STEPS=[['.stage','The map','Every glowing marker is a city. A wider, redder halo means a higher rate. Drag to turn the globe, scroll to zoom, and click a marker to open its details.'],['.find','ICD-10 search','Type a city, a condition or a code such as E11. Every view follows what you type. Press / to jump here at any time.'],['#nav-compare','The comparator','Press Pin to Compare on up to four cities, then open this tab to see them side by side. C opens and closes it.'],['#sim-toggle','The what-if simulator','Move sliders for cleaner air, prevention, screening and vaccination, and watch the projected rates change everywhere.']];
+const STEPS=[['.stage','The map','Every marker is a city. Taller and redder means a higher rate. Drag to turn the globe, scroll to zoom, and click a city to open its details. 3D Heatmap shows the same figures as one glowing surface.'],['.find','ICD-10 search','Type a city, a condition or a code such as E11. Every view follows what you type. Press / to jump here at any time.'],['#nav-compare','The comparator','Press Pin to Compare on up to four cities, then open this tab to see them side by side. C opens and closes it.'],['#sim-toggle','The what-if simulator','Move sliders for cleaner air, prevention, screening and vaccination, and watch the projected rates change everywhere.']];
 function Tour({step,setStep}){
   const [r,setR]=useState(null),btn=useRef(),s=STEPS[step];
   useEffect(()=>{if(!s)return;const el=document.querySelector(s[0]);if(!el)return;el.scrollIntoView({block:step?'center':'nearest'});const f=()=>{const b=el.getBoundingClientRect();setR({x:b.x-6,y:b.y-6,w:b.width+12,h:b.height+12})};f();const t=setInterval(f,200);btn.current?.focus({preventScroll:true});addEventListener('resize',f);addEventListener('scroll',f,true);return()=>{clearInterval(t);removeEventListener('resize',f);removeEventListener('scroll',f,true)}},[step]);
@@ -184,5 +205,5 @@ function Tour({step,setStep}){
   const y=big?Math.max(12,Math.min(innerHeight-250,r.y+r.h-250)):below?r.y+r.h+12:Math.max(12,r.y-232);
   return html`<div class="tour" role="dialog" aria-modal="true" aria-label="Guided tour"><div class="hole" style=${{left:r.x,top:r.y,width:r.w,height:r.h}}/><div class="tcard" key=${step} style=${{left:x,top:y,width:W}} onKeyDown=${e=>{if(e.key==='Tab'){const b=[...e.currentTarget.querySelectorAll('button')],i=b.indexOf(document.activeElement);e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}}}><span class="mute small">${step+1} of ${STEPS.length}</span><h3>${s[1]}</h3><p>${s[2]}</p><div class="acts"><button class="btn main" ref=${btn} onClick=${()=>setStep(step<STEPS.length-1?step+1:-1)}>${step<STEPS.length-1?'Next':'Start exploring'}</button>${step>0&&html`<button class="btn" onClick=${()=>setStep(step-1)}>Back</button>`}${step<STEPS.length-1&&html`<button class="btn" onClick=${()=>setStep(-1)}>Skip</button>`}</div></div></div>`;
 }
-return {Timeline,AirScatter,store,LEVERS,ZERO,project,prevented,Simulator,Compare,Scatter,Chapters,Views,Brief,Tour,MAX};
+return {usePages,Pager,Timeline,AirScatter,store,LEVERS,ZERO,project,prevented,Simulator,Compare,Scatter,Chapters,Views,Brief,Tour,MAX};
 };

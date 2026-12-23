@@ -1,17 +1,24 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Global City Health &amp; Disease Monitor</title>
-<meta name="description" content="Explore modeled health trends for 650 world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
-<link rel="canonical" href="https://globalhealthmonitor.org/">
+<meta name="description" content="Explore modeled health trends for 2,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
+<meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Global Health Monitor">
 <meta property="og:title" content="Global City Health &amp; Disease Monitor">
-<meta property="og:description" content="Explore modeled health trends for 650 world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
+<meta property="og:description" content="Explore modeled health trends for 2,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
 <meta property="og:url" content="https://globalhealthmonitor.org/">
 <meta property="og:locale" content="en_US">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://globalhealthmonitor.org/og-image.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A satellite globe with colored beacons rising from world cities, beside the words Global City Health &amp; Disease Monitor">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Global City Health &amp; Disease Monitor">
-<meta name="twitter:description" content="Explore modeled health trends for 650 world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
+<meta name="twitter:description" content="Explore modeled health trends for 2,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
+<meta name="twitter:image" content="https://globalhealthmonitor.org/og-image.jpg">
+<meta name="twitter:image:alt" content="A satellite globe with colored beacons rising from world cities">
 <meta name="theme-color" content="#0f172a">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -23,6 +30,84 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://globalhealthmonitor.org/#org",
+      "name": "Global Health Monitor",
+      "url": "https://globalhealthmonitor.org/",
+      "logo": "https://globalhealthmonitor.org/apple-touch-icon.png"
+    },
+    {
+      "@type": "WebApplication",
+      "@id": "https://globalhealthmonitor.org/#app",
+      "name": "Global City Health & Disease Monitor",
+      "alternateName": "Health Monitor",
+      "url": "https://globalhealthmonitor.org/",
+      "description": "Explore modeled health trends for 2,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.",
+      "image": "https://globalhealthmonitor.org/og-image.jpg",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "Any",
+      "browserRequirements": "Requires JavaScript. The 3D globe needs WebGL.",
+      "inLanguage": "en",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "publisher": {
+        "@id": "https://globalhealthmonitor.org/#org"
+      }
+    },
+    {
+      "@type": "Dataset",
+      "@id": "https://globalhealthmonitor.org/#dataset",
+      "name": "Modeled disease rates for 2,000+ world cities by ICD-10 code",
+      "description": "Modeled estimates of 22 ICD-10 conditions per 100,000 residents in more than 2,000 world cities, with typical annual PM2.5 levels and back-cast values from 2015. These are illustrative figures for education. They are not official city statistics. Most city names, coordinates and populations come from GeoNames (CC BY 4.0).",
+      "url": "https://globalhealthmonitor.org/",
+      "inLanguage": "en",
+      "isAccessibleForFree": true,
+      "creator": {
+        "@id": "https://globalhealthmonitor.org/#org"
+      },
+      "temporalCoverage": "2015/2026",
+      "spatialCoverage": {
+        "@type": "Place",
+        "name": "More than 2,000 cities worldwide"
+      },
+      "measurementTechnique": "Regional profiles combined with country and city factors; earlier years are back-cast from yearly growth rates",
+      "variableMeasured": [
+        {
+          "@type": "PropertyValue",
+          "name": "Rate per 100,000 residents, by ICD-10 code"
+        },
+        {
+          "@type": "PropertyValue",
+          "name": "Estimated cases"
+        },
+        {
+          "@type": "PropertyValue",
+          "name": "Annual mean PM2.5",
+          "unitText": "micrograms per cubic metre"
+        }
+      ],
+      "keywords": [
+        "ICD-10",
+        "city health",
+        "disease prevalence",
+        "public health",
+        "epidemiology",
+        "air quality",
+        "PM2.5"
+      ]
+    }
+  ]
+}
+</script>
 </head><body>
 <div id="root"><header class="top"><div class="brand"><h1>Global City Health &amp; Disease Monitor</h1><p>Explore global public health trends, compare chronic and infectious conditions across world cities, and inspect official ICD-10 classifications.</p></div></header>
 <div class="page" id="boot" role="status" aria-label="Loading the globe and charts"><div class="card sk" style="height:120px"></div><div class="work"><div class="card sk ball"><i></i></div><div class="card sk"></div></div></div></div>
@@ -35,6 +120,51 @@
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
 <script src="https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js"></script>
 <script src="data.js"></script>
+<script>
+// Gives each shared address (?city=... or ?icd=...) its own title, description and canonical link for search engines.
+// The canonical tag is written here, once, because a fixed one in <head> would tell Google that every city page is the homepage.
+(() => {
+  const site = 'https://globalhealthmonitor.org/', query = new URLSearchParams(location.search);
+  const slug = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/gi, 'l').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  let url = site, title = '', text = '';
+  try {
+    const wanted = slug(query.get('city') || ''), code = (query.get('icd') || '').toUpperCase();
+    if (wanted) {
+      const cities = CITY_ROWS.split('\n').flatMap(line => {
+        const at = line.indexOf(':'), country = line.slice(0, at);
+        return line.slice(at + 1).split(';').map(row => { const [name, , , people] = row.split(','); return { name, country, people: +people }; });
+      });
+      const full = c => slug(c.name + ' ' + c.country);
+      const same = cities.filter(c => slug(c.name) === wanted).sort((a, b) => b.people - a.people);
+      const city = cities.find(c => full(c) === wanted) || same[0];
+      if (city) {
+        // same rule as the app: the largest city of a name has the short link, the others add their country
+        const largest = !cities.some(c => c !== city && slug(c.name) === slug(city.name) && c.people > city.people);
+        url = site + '?city=' + (largest ? slug(city.name) : full(city));
+        const place = city.name === city.country ? city.name : city.name + ', ' + city.country;
+        title = place + ': health and disease trends';
+        text = 'Modeled rates for 22 ICD-10 conditions in ' + place + ', with air quality, a 2015 to 2026 timeline and comparisons with other world cities.';
+      }
+    } else if (code) {
+      const row = ICD_ROWS.split('\n').map(l => l.split('|')).find(r => r[0] === code || r[1] === code);
+      if (row) {
+        url = site + '?icd=' + row[0];
+        title = row[2] + ' (ICD-10 ' + row[0] + ') by city';
+        text = 'See which of 2,000+ world cities have the highest modeled rates of ' + row[2] + ', ICD-10 code ' + row[0] + ', on a 3D globe.';
+      }
+    }
+  } catch (err) { /* keep the homepage details */ }
+  const link = document.createElement('link');
+  link.rel = 'canonical'; link.href = url; document.head.append(link);
+  if (title) {
+    const set = (key, value) => document.querySelector(key)?.setAttribute('content', value);
+    document.title = title + ' | Health Monitor';
+    set('meta[name="description"]', text);
+    set('meta[property="og:title"]', title); set('meta[property="og:description"]', text); set('meta[property="og:url"]', url);
+    set('meta[name="twitter:title"]', title); set('meta[name="twitter:description"]', text);
+  }
+})();
+</script>
 <script src="features.js"></script>
 <script src="app.js"></script>
 <script>
