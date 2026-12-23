@@ -1,6 +1,5 @@
 {
-const GlobeGL=window.Globe; // the globe.gl library, kept before this file's own Globe component takes the name
-const {useState,useEffect,useLayoutEffect,useMemo,useRef,useCallback}=React;
+const {useState,useEffect,useMemo,useRef,useCallback}=React;
 const html=htm.bind(React.createElement);
 const R=Recharts, still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -205,56 +204,19 @@ const Code=({c,onPick,bare})=>{const m=ICD.get(c),txt=(bare?'':'ICD-10: ')+c;ret
 const Empty=({title,children})=>html`<div class="none"><svg class="art" viewBox="0 0 150 110" aria-hidden="true"><ellipse cx="72" cy="100" rx="48" ry="6" fill="#0f172a" opacity=".6"/><circle cx="68" cy="52" r="36" fill="#2b3f63"/><path d="M42 40q10-14 24-12 6 8-4 13-2 9-12 9-7-2-8-10zM74 58q14-6 22 2-1 15-13 20-9-6-9-22z" fill="#4f7a8f"/><path d="M32 52a36 36 0 0 1 20-32" fill="none" stroke="#fdba8c" stroke-width="3" stroke-linecap="round"/><circle cx="58" cy="54" r="2.6" fill="#f8fafc"/><circle cx="78" cy="54" r="2.6" fill="#f8fafc"/><path d="M62 65q6 4 12 0" fill="none" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/><circle cx="104" cy="66" r="17" fill="#fdba8c22" stroke="#fdba8c" stroke-width="4"/><path d="m116 79 14 15" stroke="#fdba8c" stroke-width="7" stroke-linecap="round"/><path d="M128 22v10M123 27h10M16 22v8M12 26h8" stroke="#2dd4bf" stroke-width="2.4" stroke-linecap="round"/></svg><h3>${title}</h3><div>${children}</div></div>`;
 
 /* ---------- globe ---------- */
-let WORLD=null;const worldReady=fetch('world.json').then(r=>r.json()).then(w=>{WORLD={land:topojson.feature(w,w.objects.land),borders:topojson.mesh(w,w.objects.countries,(a,b)=>a!==b)}}).catch(()=>{});
+let WORLD=null;const worldReady=fetch('world.json').then(r=>r.json()).then(w=>{WORLD={land:topojson.feature(w,w.objects.land),countries:topojson.feature(w,w.objects.countries),borders:topojson.mesh(w,w.objects.countries,(a,b)=>a!==b)}}).catch(()=>{});
 const baseOf=(flat,w,h)=>flat?Math.min((w-16)/5.5,(h-70)/2.8):Math.min(w,h-16)/2-22;
 const auras=new Map();
 const aura=t=>{const k=Math.round(t*14);if(!auras.has(k)){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),col=d3.color(HEAT(k/14)),r=g.createRadialGradient(64,64,8,64,64,64);[[0,.8],[.4,.46],[.8,.2],[.94,.12],[1,0]].forEach(([o,a])=>{col.opacity=a;r.addColorStop(o,col.formatRgb())});g.fillStyle=r;g.fillRect(0,0,128,128);auras.set(k,c)}return auras.get(k)};
-/* ---------- 3D satellite Earth (globe.gl) ----------
-   One WebGL globe is kept for the whole visit and moved in and out of the page, so changing views never leaks a context. */
-const IMG='https://unpkg.com/three-globe@2.45.7/example/img/',ALT_MAX=4;
-let EARTH=null; // null = not tried yet, false = WebGL or globe.gl unavailable (the 2D globe is used instead)
-function earth(){
-  if(EARTH!==null)return EARTH;
-  try{
-    if(!GlobeGL)throw Error('globe.gl did not load');
-    const el=document.createElement('div');el.style.cssText='position:absolute;inset:0;border-radius:16px;overflow:hidden';
-    const g=new GlobeGL(el,{animateIn:false,waitForGlobeReady:false});
-    g.globeImageUrl(IMG+'earth-blue-marble.jpg').bumpImageUrl(IMG+'earth-topology.png').backgroundImageUrl(IMG+'night-sky.png')
-      .showAtmosphere(true).atmosphereColor('#7dd3fc').atmosphereAltitude(.17)
-      .enablePointerInteraction(false) // hover and taps are matched on screen below: faster than ray-casting 650 beacons, and easier on touch
-      .pointLat('lat').pointLng('lng').pointColor('color').pointAltitude('alt').pointRadius('rad').pointResolution(10).pointsMerge(false).pointsTransitionDuration(still?0:500)
-      .ringLat('lat').ringLng('lng').ringAltitude(.004).ringColor(()=>u=>`rgba(186,230,253,${(1-u)**1.4})`).ringMaxRadius('max').ringPropagationSpeed('speed').ringRepeatPeriod(850)
-      .pathPoints(d=>d).pathPointLat(p=>p[1]).pathPointLng(p=>p[0]).pathPointAlt(.0015).pathColor(()=>'rgba(226,240,255,.3)').pathTransitionDuration(0);
-    g.globeMaterial().bumpScale=8;
-    const c=g.controls();c.enablePan=false;c.enableDamping=true;c.dampingFactor=.12;c.autoRotateSpeed=.8;
-    worldReady.then(()=>WORLD&&g.pathsData(WORLD.borders.coordinates));
-    EARTH={el,g,c,data:new Map()};
-  }catch(e){console.warn('3D globe unavailable, using the 2D globe.',e);EARTH=false}
-  return EARTH;
-}
-// the camera height at which the whole Earth fits the box: this is zoom level 1
-const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(1,w/h)*.86;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
-
-function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all}){
-  const cv=useRef(),host=useRef(),st=useRef({rot:[-20,-18],k:1,pan:0,hover:null,grow:new Map(),pts:[],goal:null,step:1}).current;
-  const [flatMap,setFlat]=useState(false),[spin,setSpin]=useState(!still),[tip,setTip]=useState(null);
-  const E=useMemo(earth,[]),is3d=!flatMap&&!!E;
-  const p=useRef();p.current={cities,codes,metric,scale,sel,flatMap,spin,focus,is3d};
-  const pri=c=>{const {sel,focus}=p.current;return c.id===sel?3:c.id===st.hover?2:focus?.has(c.id)?1:0};
-
-  /* ----- city names: the most important first, and never on top of another name or marker ----- */
-  const names=(g,pts,w,min,room=1)=>{const {focus}=p.current;
-    g.globalAlpha=1;g.font='600 13px Figtree,system-ui,sans-serif';g.textBaseline='middle';g.lineJoin='round';const boxes=[];
-    for(const q of [...pts].sort((a,b)=>b.p-a.p||(focus?b.t-a.t:b.c.population-a.c.population))){if(!q.p&&(focus||q.c.population<min))continue;const tw=g.measureText(q.c.name).width,x=q.x+q.core+6,b=[x-2,q.y-9,x+tw+2,q.y+9];
-      if(q.p<2&&(b[2]>w-4||boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1])||pts.filter(o=>o!==q&&o.x+o.core>b[0]&&o.x-o.core<b[2]&&o.y+o.core>b[1]&&o.y-o.core<b[3]).length>=room))continue;
-      boxes.push(b);g.strokeStyle='#0f172ae0';g.lineWidth=3.5;g.strokeText(q.c.name,x,q.y);g.fillStyle='#fdf8f0';g.fillText(q.c.name,x,q.y)}};
-  const context=()=>{const el=cv.current;if(!el)return null;const w=el.clientWidth,h=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(!w||!h)return null;
+// D3 canvas: the flat map, and the globe where WebGL or globe.gl is unavailable
+function CanvasGlobe({cities,codes,metric,scale,sel,onSel,region,focus,label,flatMap,bar}){
+  const cv=useRef(),st=useRef({rot:flatMap?[-11,-18]:[-20,-18],k:1,pan:0,hover:null,grow:new Map(),pts:[]}).current;
+  const [spin,setSpin]=useState(!still),[tip,setTip]=useState(null);
+  const p=useRef();p.current={cities,codes,metric,scale,sel,flatMap,spin,focus};
+  const draw=useCallback(()=>{
+    const el=cv.current;if(!el)return;const w=el.clientWidth,h=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(!w||!h)return;
     if(el.width!==Math.round(w*dpr)||el.height!==Math.round(h*dpr)){el.width=Math.round(w*dpr);el.height=Math.round(h*dpr)}
-    const g=el.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);return {g,w,h}};
-
-  /* ----- flat map, and the 2D globe when WebGL is missing ----- */
-  const draw2d=()=>{
-    const x=context();if(!x)return;const {g,w,h}=x,{cities,codes,metric,scale,sel,flatMap,focus}=p.current;
+    const {cities,codes,metric,scale,sel,flatMap,focus}=p.current,g=el.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
     const base=baseOf(flatMap,w,h),k=st.k;st.scale=base*k;
     const proj=(flatMap?d3.geoNaturalEarth1().rotate([st.rot[0],0]):d3.geoOrthographic().rotate(st.rot).clipAngle(90)).scale(st.scale).translate([w/2,h/2+(flatMap?st.pan:0)]).precision(.4);
     const path=d3.geoPath(proj,g),fill=(o,c)=>{g.beginPath();path(o);g.fillStyle=c;g.fill()},line=(o,c,lw)=>{g.beginPath();path(o);g.strokeStyle=c;g.lineWidth=lw;g.stroke()};
@@ -264,6 +226,7 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all}){
     if(WORLD){fill(WORLD.land,'#3d5178');line(WORLD.borders,'#1a284899',.8)}
     line({type:'Sphere'},'#a5bfe866',1.2);
     const mid=[-st.rot[0],-st.rot[1]],crowd=Math.min(1,(220/Math.max(1,cities.length))**.35),zf=Math.max(.74,Math.min(1.3,.8+(k-1)*.34))*(w<520?.88:1)*(crowd+(1-crowd)*Math.max(0,Math.min(1,(k-1)/3))); // more cities, smaller markers until you zoom in
+    const pri=c=>c.id===sel?3:c.id===st.hover?2:focus?.has(c.id)?1:0;
     const pts=cities.filter(c=>flatMap||d3.geoDistance([c.lng,c.lat],mid)<1.5).map(c=>{const v=val(c,codes,metric),t=scale.t(v),xy=proj([c.lng,c.lat]),e=st.grow.get(c.id)||0;return {c,v,t,x:xy[0],y:xy[1],e,p:pri(c),core:(4.2+3.8*t)*zf*(1+.45*e),halo:(11+27*t)*zf*(1+.3*e)}}).filter(q=>q.x>-40&&q.y>-40&&q.x<w+40&&q.y<h+40).sort((a,b)=>b.p-a.p||b.t-a.t);
     // where cores would collide, the lower one becomes a compact pin so every city stays visible
     const placed=[];for(const q of pts){q.mini=!q.p&&placed.some(o=>Math.hypot(o.x-q.x,o.y-q.y)<(o.core+q.core)*1.15);if(q.mini)q.core=Math.min(q.core,3*Math.max(1,zf));else placed.push(q)}
@@ -276,114 +239,193 @@ function Globe({cities,codes,metric,scale,sel,onSel,region,focus,label,all}){
       g.beginPath();g.arc(q.x,q.y,q.core,0,7);g.fillStyle=col;g.fill();
       if(!q.mini){const r=q.core*.62,gl=g.createRadialGradient(q.x,q.y,0,q.x,q.y,r);gl.addColorStop(0,'#fffdf7');gl.addColorStop(.35,'#fffdf7cc');gl.addColorStop(1,'#fffdf700');g.fillStyle=gl;g.beginPath();g.arc(q.x,q.y,r,0,7);g.fill();
         g.beginPath();g.arc(q.x,q.y,q.core,0,7);g.strokeStyle='#f8fafc';g.lineWidth=q.p>1?2.4:1.5;g.stroke()}}
-    names(g,pts,w,k<1.6?1e7:k<2.8?4e6:0);
-  };
-
-  /* ----- 3D Earth: beacons and rings live in WebGL; glows and names are drawn on the clear canvas above it ----- */
-  const kNow=()=>{const el=cv.current;return el?fitAlt(el.clientWidth,el.clientHeight)/E.g.pointOfView().altitude:1};
-  const beacons=useCallback(()=>{
-    const {cities,codes,metric,scale,focus,sel}=p.current,size=st.step**-.72,crowd=Math.max(.8,Math.min(1.25,(300/Math.max(1,cities.length))**.25));
-    const rows=cities.map(c=>{const t=scale.t(val(c,codes,metric)),pr=pri(c),up=pr>1?1.3:1;let d=E.data.get(c.id);if(!d)E.data.set(c.id,d={id:c.id});
-      const col=d3.color(HEAT(Math.round(t*20)/20));d.glow=col.formatHex();if(focus&&!pr)col.opacity=.3;
-      return Object.assign(d,{lat:c.lat,lng:c.lng,t,color:col.formatRgb(),alt:(.012+.105*t*t+.02*t)*size*up,rad:(.42+.4*t)*size*crowd*up})});
-    E.g.pointsData(rows);
-    const s=cities.find(c=>c.id===sel);E.g.ringsData(s&&!still?[{lat:s.lat,lng:s.lng,max:5.5*size,speed:3.2*size}]:[]);st.dirty=true;
+    g.globalAlpha=1;g.font='600 13px Figtree,system-ui,sans-serif';g.textBaseline='middle';g.lineJoin='round';const boxes=[],min=k<1.6?1e7:k<2.8?4e6:0;
+    for(const q of [...pts].sort((a,b)=>b.p-a.p||(focus?b.t-a.t:b.c.population-a.c.population))){if(!q.p&&(focus||q.c.population<min))continue;const tw=g.measureText(q.c.name).width,x=q.x+q.core+6,b=[x-2,q.y-9,x+tw+2,q.y+9];
+      if(q.p<2&&(b[2]>w-4||boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1])||pts.some(o=>o!==q&&o.x+o.core>b[0]&&o.x-o.core<b[2]&&o.y+o.core>b[1]&&o.y-o.core<b[3])))continue;
+      boxes.push(b);g.strokeStyle='#0f172ae0';g.lineWidth=3.5;g.strokeText(q.c.name,x,q.y);g.fillStyle='#fdf8f0';g.fillText(q.c.name,x,q.y)}
   },[]);
-  const draw3d=()=>{
-    const {g:G}=E,pov=G.pointOfView(),el=cv.current,w=el.clientWidth,h=el.clientHeight,k=kNow(),sig=[pov.lat.toFixed(3),pov.lng.toFixed(3),pov.altitude.toFixed(4),w,h].join();
-    const step=k<1.5?1:k<2.4?1.9:k<4?3:k<7?5:8.5;if(step!==st.step){st.step=step;beacons()}
-    if(sig===st.sig&&!st.dirty&&!st.grow.size)return;st.sig=sig;st.dirty=performance.now()<(st.settle||0);
-    const x=context();if(!x)return;const {g}=x,{cities,codes,metric,scale,focus,sel}=p.current,mid=[pov.lng,pov.lat],edge=Math.acos(1/(1+pov.altitude))-.02,pts=[];
-    const zf=Math.max(.6,Math.min(1.25,.6+(k-1)*.17))*(w<520?.88:1);
-    for(const c of cities){const d=E.data.get(c.id);if(!d||d3.geoDistance([c.lng,c.lat],mid)>edge)continue;
-      const m=d.__threeObjPoint?.material;if(m?.emissive&&m.userData.lit!==d.glow){m.emissive.set(d.glow);m.emissiveIntensity=.55;m.userData.lit=d.glow} // beacons shine on the night side too
-      const a=G.getScreenCoords(c.lat,c.lng,d.alt),b=G.getScreenCoords(c.lat,c.lng,0),e=st.grow.get(c.id)||0;
-      if(a.x<-40||a.y<-40||a.x>w+40||a.y>h+40)continue;
-      pts.push({c,v:val(c,codes,metric),t:d.t,x:a.x,y:a.y,bx:b.x,by:b.y,e,p:pri(c),core:(3+2.6*d.t)*zf*(1+.45*e),halo:(8+17*d.t)*zf*(1+.5*e)})}
-    st.pts=pts;g.globalCompositeOperation='lighter';
-    for(const q of pts){g.globalAlpha=(focus&&!q.p?.1:.3)+.4*q.e;g.drawImage(aura(q.t),q.x-q.halo,q.y-q.halo,q.halo*2,q.halo*2)}
-    g.globalCompositeOperation='source-over';
-    for(const q of pts){g.globalAlpha=focus&&!q.p?.35:.95;g.beginPath();g.arc(q.x,q.y,Math.max(1.1,q.core*.38),0,7);g.fillStyle='#fffdf7';g.fill()}
-    const s=pts.find(q=>q.c.id===sel);if(s&&still){g.globalAlpha=.8;g.beginPath();g.arc(s.bx,s.by,18,0,7);g.strokeStyle='#bae6fd';g.lineWidth=2;g.stroke()}
-    names(g,pts,w,k<1.6?1e7:k<2.8?4e6:k<4.5?15e5:0,3);
-  };
-  const draw=useCallback(()=>{if(cv.current)p.current.is3d?draw3d():draw2d()},[]);
-
-  // one frame loop: in 2D it runs only while something moves; in 3D it follows the camera and redraws only when needed
-  const kick=useCallback(()=>{st.dirty=true;if(st.raf)return;st.last=0;const loop=ms=>{st.raf=0;const P=p.current,gap=st.last?ms-st.last:33;let busy=P.is3d||!!P.sel&&!still;
-      if(!st.last||gap>=(P.is3d?0:30)){
-        if(P.is3d)E.c.autoRotate=P.spin&&!st.hover&&!(st.goal&&ms<st.goal.end);
-        else if(st.fly){const f=st.fly;f.t0??=ms;const u=still?1:Math.min(1,(ms-f.t0)/850),e=d3.easeCubicInOut(u);st.rot=[f.from[0]+f.dl*e,f.from[1]+f.dp*e];st.k=f.fk+(f.k-f.fk)*e;st.pan=f.fp+(f.tp-f.fp)*e;if(u===1)st.fly=null}
+  // one frame loop: runs only while something moves
+  const kick=useCallback(()=>{if(st.raf)return;st.last=0;const loop=ms=>{st.raf=0;const P=p.current,gap=st.last?ms-st.last:33;let busy=!!P.sel&&!still;
+      if(!st.last||gap>=30){
+        if(st.fly){const f=st.fly;f.t0??=ms;const u=still?1:Math.min(1,(ms-f.t0)/850),e=d3.easeCubicInOut(u);st.rot=[f.from[0]+f.dl*e,f.from[1]+f.dp*e];st.k=f.fk+(f.k-f.fk)*e;st.pan=f.fp+(f.tp-f.fp)*e;if(u===1)st.fly=null}
         else if(P.spin&&!P.flatMap)st.rot=[st.rot[0]+Math.min(gap,60)*.005,st.rot[1]];
-        for(const id of new Set([...st.grow.keys(),st.hover]))if(id){const now=st.grow.get(id)||0,to=id===st.hover?1:0,n=still?to:now+(to-now)*(P.is3d?1-Math.exp(-gap/80):.3);if(Math.abs(n-to)<.02)to?st.grow.set(id,1):st.grow.delete(id);else{st.grow.set(id,n);busy=true}}
-        if(!P.is3d)st.dirty=false;draw();st.last=ms}
-      else if(st.dirty)busy=true; // a change arrived between frames: keep going until it is drawn
+        for(const id of new Set([...st.grow.keys(),st.hover]))if(id){const now=st.grow.get(id)||0,to=id===st.hover?1:0,n=still?to:now+(to-now)*.3;if(Math.abs(n-to)<.02)to?st.grow.set(id,1):st.grow.delete(id);else{st.grow.set(id,n);busy=true}}
+        draw();st.last=ms}
       if(busy||st.fly||(P.spin&&!P.flatMap))st.raf=requestAnimationFrame(loop)};st.raf=requestAnimationFrame(loop)},[]);
-
-  /* ----- moving the view: the same calls drive the 3D camera or the 2D projection ----- */
-  const clampK=k=>Math.max(.8,Math.min(12,k));
-  const goal=()=>st.goal&&performance.now()<st.goal.end?st.goal:{...E.g.pointOfView(),k:kNow()};
-  const aim=(o,ms)=>{const el=cv.current,g={...goal(),...o};g.k=clampK(g.k);g.lat=Math.max(-85,Math.min(85,g.lat));g.lng=((g.lng+540)%360+360)%360-180;const t=still?0:ms;g.end=performance.now()+t;st.goal=g;E.g.pointOfView({lat:g.lat,lng:g.lng,altitude:fitAlt(el.clientWidth,el.clientHeight)/g.k},t);kick()};
-  const level=()=>p.current.is3d?goal().k:st.k;
-  const fly=useCallback((lng,lat,k)=>{if(p.current.is3d)return aim({lng,lat,k},850);
-    const from=[...st.rot];let tp=0;const el=cv.current;if(p.current.flatMap&&el)tp=-(d3.geoNaturalEarth1().scale(baseOf(true,el.clientWidth,el.clientHeight)*k).translate([0,0])([0,lat])[1]);
+  const fly=useCallback((lng,lat,k)=>{const from=[...st.rot];let tp=0;const el=cv.current;if(p.current.flatMap&&el)tp=-(d3.geoNaturalEarth1().scale(baseOf(true,el.clientWidth,el.clientHeight)*k).translate([0,0])([0,lat])[1]);
     st.fly={from,dl:((-lng-from[0]+540)%360+360)%360-180,dp:-lat-from[1],fk:st.k,k,fp:st.pan,tp};kick()},[]);
-  const zoom=f=>{setTip(null);if(p.current.is3d)return aim({k:goal().k*f},250);st.fly=null;st.k=clampK(st.k*f);kick()};
-
-  // attach the shared 3D Earth while the globe is showing, and rest it otherwise
-  useLayoutEffect(()=>{if(!is3d)return;const box=host.current,fit=()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;const k=st.box?st.box/E.g.pointOfView().altitude:1,a=fitAlt(w,h);st.box=a;E.g.width(w).height(h);E.c.minDistance=100*(1+a/12);E.c.maxDistance=100*(1+a/.8);E.g.pointOfView({altitude:a/clampK(k)},0);kick()};
-    st.box=0;st.sig='';st.goal=null;st.step=1;box.append(E.el);E.g.resumeAnimation();E.g.pointOfView({lat:18,lng:20,altitude:2},0);fit();
-    const ro=new ResizeObserver(fit);ro.observe(box);
-    return()=>{ro.disconnect();E.c.autoRotate=false;E.g.ringsData([]).pauseAnimation();E.el.remove()}},[is3d]);
-  useEffect(()=>{if(is3d){st.settle=performance.now()+700;beacons()}},[is3d,cities,codes,metric,scale,sel,focus,tip?.id]);
+  const zoom=f=>{st.fly=null;st.k=Math.max(.8,Math.min(12,st.k*f));setTip(null);kick()};
   useEffect(()=>{kick()});
   useEffect(()=>{worldReady.then(kick);document.fonts?.ready.then(kick);const el=cv.current,ro=new ResizeObserver(()=>{draw();kick()});ro.observe(el);const wheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015))};el.addEventListener('wheel',wheel,{passive:false});return()=>{ro.disconnect();el.removeEventListener('wheel',wheel);cancelAnimationFrame(st.raf);st.raf=0}},[]);
   const first=useRef(true);
   useEffect(()=>{if(first.current){first.current=false;if(region==='All')return}const c=CENTER[region];if(region!=='All')setSpin(false);fly(c[0],flatMap&&region==='All'?0:c[1],region==='All'?1:flatMap?2.2:region==='Europe'?2.6:1.6)},[region]);
-  useEffect(()=>{setTip(null);if(!sel)return;setSpin(false);const c=p.current.cities.find(c=>c.id===sel);if(c)fly(c.lng,c.lat,Math.max(level(),1.8))},[sel]);
-  const only=focus&&focus.size===1?[...focus][0]:null;useEffect(()=>{const c=only&&p.current.cities.find(c=>c.id===only);if(c){setSpin(false);fly(c.lng,c.lat,Math.max(level(),1.8))}},[only]);
-
-  /* ----- pointer and keyboard ----- */
-  const box=()=>cv.current.getBoundingClientRect();
-  // distance to the marker, or in 3D to the whole beacon from base to tip
-  const far=(q,x,y)=>{if(q.bx==null)return Math.hypot(q.x-x,q.y-y);const dx=q.x-q.bx,dy=q.y-q.by,l=dx*dx+dy*dy,u=l?Math.max(0,Math.min(1,((x-q.bx)*dx+(y-q.by)*dy)/l)):0;return Math.hypot(q.bx+u*dx-x,q.by+u*dy-y)};
-  const hit=e=>{const b=box(),x=e.clientX-b.left,y=e.clientY-b.top;let best=null,bd=1e9;for(const q of st.pts){const d=far(q,x,y);if(d<Math.max(q.core+4,e.pointerType==='touch'?20:9)&&d<bd){bd=d;best=q}}return best};
+  useEffect(()=>{setTip(null);if(!sel)return;setSpin(false);const c=p.current.cities.find(c=>c.id===sel);if(c)fly(c.lng,c.lat,Math.max(st.k,1.8))},[sel]);
+  const only=focus&&focus.size===1?[...focus][0]:null;useEffect(()=>{const c=only&&p.current.cities.find(c=>c.id===only);if(c){setSpin(false);fly(c.lng,c.lat,Math.max(st.k,1.8))}},[only]);
+  const hit=e=>{const b=cv.current.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;let best=null,bd=1e9;for(const q of st.pts){const d=Math.hypot(q.x-x,q.y-y);if(d<Math.max(q.core+4,e.pointerType==='touch'?20:9)&&d<bd){bd=d;best=q}}return best};
   const ptr=useRef(new Map()).current;
-  const point=e=>{const q=hit(e),id=q?.c.id||null;if(id===st.hover)return;st.hover=id;cv.current.classList.toggle('hot',!!q);if(host.current)host.current.firstChild?.querySelector('canvas')?.classList.toggle('hot',!!q);
-    if(q&&p.current.spin&&!p.current.is3d)setSpin(false); // the 3D globe only pauses, and turns again once the pointer leaves
-    const W=cv.current.clientWidth,H=cv.current.clientHeight;setTip(q?{id,x:q.x+290>W?Math.max(8,q.x-284):q.x+20,y:Math.max(8,Math.min(H-250,q.y-90))}:null);kick()};
-  const leave=()=>{st.hover=null;setTip(null);kick()};
   const down=e=>{try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}ptr.set(e.pointerId,[e.clientX,e.clientY]);st.moved=ptr.size>1?99:0;st.fly=null;setTip(null)};
   const move_=e=>{
-    if(!ptr.has(e.pointerId))return point(e);
+    if(!ptr.has(e.pointerId)){const q=hit(e),id=q?.c.id||null;if(id!==st.hover){st.hover=id;cv.current.classList.toggle('hot',!!q);if(q&&p.current.spin)setSpin(false);const W=cv.current.clientWidth,H=cv.current.clientHeight;setTip(q?{id,x:q.x+290>W?Math.max(8,q.x-284):q.x+20,y:Math.max(8,Math.min(H-250,q.y-90))}:null);kick()}return}
     const a=ptr.get(e.pointerId),dx=e.clientX-a[0],dy=e.clientY-a[1];
     if(ptr.size===2){const o=[...ptr].find(([i])=>i!==e.pointerId)[1],d0=Math.hypot(a[0]-o[0],a[1]-o[1]),d1=Math.hypot(e.clientX-o[0],e.clientY-o[1]);ptr.set(e.pointerId,[e.clientX,e.clientY]);if(d0>0)zoom(d1/d0);return}
     ptr.set(e.pointerId,[e.clientX,e.clientY]);st.moved+=Math.abs(dx)+Math.abs(dy);if(st.moved>4&&spin)setSpin(false);
     const k=57.3/st.scale;st.rot=[st.rot[0]+dx*k,flatMap?st.rot[1]:Math.max(-85,Math.min(85,st.rot[1]-dy*k))];if(flatMap)st.pan=Math.max(-1.45*st.scale,Math.min(1.45*st.scale,st.pan+dy));kick()};
   const up=e=>{const tap=ptr.has(e.pointerId)&&st.moved<=6&&ptr.size===1;ptr.delete(e.pointerId);if(tap){const q=hit(e);if(q)onSel(q.c.id)}};
-  // 3D: globe.controls() does the dragging and pinching; these only tell a tap from a drag
-  const down3=e=>{ptr.set(e.pointerId,[e.clientX,e.clientY]);st.moved=ptr.size>1?99:0;st.goal=null;setTip(null);cv.current.focus({preventScroll:true})};
-  const move3=e=>{const a=ptr.get(e.pointerId);if(!a){if(e.pointerType!=='touch')point(e);return}st.moved+=Math.abs(e.clientX-a[0])+Math.abs(e.clientY-a[1]);ptr.set(e.pointerId,[e.clientX,e.clientY]);if(st.moved>4){if(st.hover){st.hover=null;kick()}if(spin)setSpin(false)}};
-  const wheel3=()=>{st.goal=null;if(st.hover||tip)leave()};
-  const key=e=>{const m={ArrowLeft:[12,0],ArrowRight:[-12,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];
-    if(m){e.preventDefault();setSpin(false);
-      if(is3d){const g=goal(),z=Math.max(1,g.k);aim({lng:g.lng-m[0]/z,lat:g.lat-m[1]/z},180);return}
-      st.fly=null;st.rot=[st.rot[0]+m[0]/st.k,Math.max(-85,Math.min(85,st.rot[1]+m[1]/st.k))];if(flatMap)st.pan-=m[1]*4;kick()}
-    else if(e.key==='+'||e.key==='=')zoom(1.25);else if(e.key==='-')zoom(.8)};
-  const mode=f=>{if(f===flatMap)return;setFlat(f);setTip(null);st.hover=null;st.fly=null;st.pts=[];st.k=1;st.pan=0;st.rot=f?[-11,-18]:[-20,-18]};
-  const tc=tip&&cities.find(c=>c.id===tip.id),top=tc&&topOf(tc,codes);
+  const key=e=>{const m={ArrowLeft:[12,0],ArrowRight:[-12,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];if(m){e.preventDefault();setSpin(false);st.fly=null;st.rot=[st.rot[0]+m[0]/st.k,Math.max(-85,Math.min(85,st.rot[1]+m[1]/st.k))];if(flatMap)st.pan-=m[1]*4;kick()}else if(e.key==='+'||e.key==='=')zoom(1.25);else if(e.key==='-')zoom(.8)};
   return html`<section class="card stage" aria-label="City map">
-    ${is3d&&html`<div ref=${host} id="globe-3d" style=${{position:'absolute',inset:0}} onPointerDown=${down3} onPointerMove=${move3} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onWheel=${wheel3}/>`}
-    <canvas ref=${cv} id="globe-canvas" style=${{pointerEvents:is3d?'none':'auto'}} tabIndex="0" role="img" aria-label="World map of ${cities.length} cities. Arrow keys rotate, plus and minus zoom. The rankings table lists the same cities." onPointerDown=${down} onPointerMove=${move_} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onKeyDown=${key}/>
-    <div class="seg proj"><button aria-pressed=${!flatMap} onClick=${()=>mode(false)}>Globe</button><button aria-pressed=${flatMap} onClick=${()=>mode(true)}>Flat map</button></div>
-    <div class="tools"><button class="icon" aria-label="Zoom in" onClick=${()=>zoom(1.4)}><${Icon} n="plus"/></button><button class="icon" aria-label="Zoom out" onClick=${()=>zoom(1/1.4)}><${Icon} n="minus"/></button><button class="icon" aria-label="Reset view" onClick=${()=>{const c=CENTER[region];fly(c[0],flatMap?0:c[1],1)}}><${Icon} n="reset"/></button>
-      ${!flatMap&&html`<button class="icon" aria-label=${spin?'Stop rotation':'Start rotation'} onClick=${()=>setSpin(!spin)}><${Icon} n=${spin?'pause':'play'}/></button>`}</div>
-    <div class="legend num">${label}, ${metric==='rate'?'rate per 100k':'total cases'}<i></i><div><span>${show(scale.a,metric)}</span><span>${show(scale.mid,metric)}</span><span>${show(scale.b,metric)}</span></div></div>
-    ${tc&&html`<div class="tip num" key=${tc.id} style=${{left:tip.x,top:tip.y}}><div class="row"><h3>${tc.name}</h3><${Badge} t=${scale.tier(val(tc,codes,metric))} small/></div><span class="mute">${flag(tc.country)} ${tc.country}</span>
-      <div class="row"><span class="mute">Population</span><b>${short(tc.population)}</b></div><div class="row"><span class="mute">Rate per 100k</span><b>${int(sum(tc,codes))}</b></div>${metric==='total'&&html`<div class="row"><span class="mute">Estimated cases</span><b>${short(val(tc,codes,'total'))}</b></div>`}
-      ${top&&html`<hr/><div class="mute">Top condition</div><b>${top.condition_name}</b><div class="row"><${Code} c=${top.icd10_code}/><span>${int(top.rate_per_100k)} per 100k</span></div>`}</div>`}
+    <canvas ref=${cv} id="globe-canvas" tabIndex="0" role="img" aria-label="World map of ${cities.length} cities. Arrow keys rotate, plus and minus zoom. The rankings table lists the same cities." onPointerDown=${down} onPointerMove=${move_} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${()=>{st.hover=null;setTip(null);kick()}} onKeyDown=${key}/>
+    ${bar}<${GlobeTools} zoomIn=${()=>zoom(1.4)} zoomOut=${()=>zoom(1/1.4)} reset=${()=>{const c=CENTER[region];fly(c[0],flatMap?0:c[1],1)}} spin=${spin} setSpin=${flatMap?null:setSpin}/>
+    <${GlobeLegend} ...${{label,metric,scale}}/><${GlobeTip} tip=${tip} ...${{cities,codes,metric,scale}}/>
   </section>`;
 }
+
+/* ---------- 3D satellite globe (globe.gl) ----------
+   Needs: globe.gl on the page (window.Globe), world.json, and the shared helpers above. */
+const GlobeGL=window.Globe; // globe.gl's own global, kept apart from the Globe component below
+const TEX='https://unpkg.com/three-globe@2.45.7/example/img/';
+const SKIN={
+  day:{img:TEX+'earth-blue-marble.jpg',air:'#7dd3fc',airAlt:.17,fill:.4},
+  night:{img:TEX+'earth-night.jpg',air:'#6366f1',airAlt:.24,fill:.15}};
+const BUMP=TEX+'earth-topology.png';
+const HUBS=['New York','London','Tokyo','Dubai','Singapore','São Paulo','Johannesburg','Frankfurt','Sydney','Los Angeles'];
+const ROUTES=[[0,1],[0,9],[0,5],[0,7],[1,3],[1,4],[1,6],[1,7],[2,9],[2,4],[2,8],[3,4],[3,6],[3,7],[4,8],[5,7],[5,6],[8,9]];
+// country names in world.json that differ from the names in data.js
+const ATLAS={'United States of America':'United States','Dem. Rep. Congo':'DR Congo','Congo':'Republic of the Congo','Dominican Rep.':'Dominican Republic','Central African Rep.':'Central African Republic','Eq. Guinea':'Equatorial Guinea','eSwatini':'Eswatini','Turkey':'Türkiye','Solomon Is.':'Solomon Islands','Bosnia and Herz.':'Bosnia and Herzegovina','Macedonia':'North Macedonia','S. Sudan':'South Sudan'};
+// keep only the warm, bright pixels of the night texture: those are the city lights
+const lightsOf=map=>{const c=document.createElement('canvas');c.width=2048;c.height=1024;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(map.image,0,0,2048,1024);const d=g.getImageData(0,0,2048,1024),x=d.data;
+  for(let i=0;i<x.length;i+=4){const k=Math.max(0,Math.min(1,(x[i]-x[i+2]*.75+4)/26));x[i]=255*k;x[i+1]=205*k;x[i+2]=130*k}
+  g.putImageData(d,0,0);const t=map.clone();t.source=new map.source.constructor(c);t.needsUpdate=true;return t};
+const isInfectious=codes=>codes.length>0&&codes.every(k=>k==='J11.1'||ICD.get(k)?.category==='Infectious');
+const rgba=(c,a)=>{const x=d3.rgb(c);return `rgba(${Math.round(x.r)},${Math.round(x.g)},${Math.round(x.b)},${a})`};
+const CLEAR='rgba(0,0,0,0)',MACRO=1.6,GONE=1.2; // choropleth: full above 1.6, faded out by 1.2
+const webgl=(()=>{let ok;return()=>ok??=(()=>{try{const g=document.createElement('canvas').getContext('webgl2');g?.getExtension('WEBGL_lose_context')?.loseContext();return !!g&&typeof GlobeGL==='function'}catch{return false}})()})();
+const POV={All:innerWidth<700?2.4:1.9,Africa:1.6,Asia:1.7,Europe:.95,'North America':1.6,'South America':1.6,Oceania:1.5};
+
+function Globe3D({cities,all,codes,metric,scale,sel,onSel,region,focus,label,night,arcs,bar}){
+  const box=useRef(),G=useRef(null),st=useRef({pts:new Map(),alt:POV.All,step:null,fade:null,hover:null}).current;
+  const [tip,setTip]=useState(null),[spin,setSpin]=useState(!still),[ready,setReady]=useState(false);
+  const pool=all||cities,p=useRef();p.current={cities,codes,metric,scale,sel,focus,onSel,night};
+  // markers shrink as the camera comes closer, so dense areas open up instead of merging
+  const size=()=>Math.max(.05,Math.min(1.15,(st.alt/2.3)**.9))*(p.current.cities.length>220?.72:1);
+
+  /* city beacons: a translucent halo disc under a raised column */
+  const paint=useCallback(ms=>{
+    const g=G.current;if(!g)return;const {cities,codes,metric,scale,sel,focus}=p.current,k=size(),out=[],keep=new Set();
+    for(const c of cities){
+      const v=val(c,codes,metric),t=scale.t(v),on=c.id===sel,hot=c.id===st.hover,lit=on||hot||focus?.has(c.id),dim=focus&&!lit,col=HEAT(t),grow=on||hot?1.45:1;keep.add(c.id);
+      let d=st.pts.get(c.id);if(!d)st.pts.set(c.id,d=[{},{halo:true}]);
+      Object.assign(d[0],{id:c.id,c,lat:c.lat,lng:c.lng,r:(.42+.3*t)*k*grow,h:(.014+.13*t)*k*(on||hot?1.2:1),col:rgba(on?'#fff4e6':col,dim?.3:1)});
+      Object.assign(d[1],{id:c.id,c,lat:c.lat,lng:c.lng,r:(1+1.7*t)*k*grow,h:.0065,col:rgba(col,dim?.07:lit?.42:.26)});
+      out.push(d[1],d[0]);
+    }
+    for(const id of st.pts.keys())if(!keep.has(id))st.pts.delete(id);
+    g.pointsTransitionDuration(still?0:ms).pointsData(out);
+  },[]);
+
+  /* names: biggest cities from afar, more as you approach */
+  const names=useCallback(()=>{
+    const g=G.current;if(!g)return;const {cities,sel,focus}=p.current,a=st.alt,min=a>1.6?1.5e7:a>.9?8e6:a>.45?3e6:0,cap=a>.9?24:40,c0=g.pointOfView();
+    const pri=c=>c.id===sel?3:c.id===st.hover?2:focus?.has(c.id)?1:0;
+    const list=cities.filter(c=>pri(c)||(!focus&&c.population>=min)).filter(c=>pri(c)>1||a>1.6||d3.geoDistance([c.lng,c.lat],[c0.lng,c0.lat])<Math.max(.12,a*.75)).sort((x,y)=>pri(y)-pri(x)||y.population-x.population);
+    const kept=[],W=box.current.clientWidth,H=box.current.clientHeight;
+    for(const c of list){if(kept.length>=cap)break;const q=g.getScreenCoords(c.lat,c.lng,.01);if(!q)continue;const w=c.name.length*7.4+14,b=[q.x,q.y-9,q.x+w,q.y+9];
+      const front=d3.geoDistance([c.lng,c.lat],[c0.lng,c0.lat])<1.45;
+      if(pri(c)<2&&front&&(b[0]<0||b[2]>W||b[1]<0||b[3]>H||kept.some(o=>o.front&&b[0]<o.b[2]&&b[2]>o.b[0]&&b[1]<o.b[3]&&b[3]>o.b[1])))continue;
+      kept.push({c,b,front})}
+    g.htmlElementsData(kept.map(({c})=>{let n=st.names?.get(c.id);if(!n){n={id:c.id,lat:c.lat,lng:c.lng,name:c.name};(st.names??=new Map()).set(c.id,n)}return n}));
+  },[]);
+
+  /* country shading */
+  const shade=useCallback(()=>{const g=G.current;if(!g||!st.rates)return;const f=st.fade??1,a=SKIN[p.current.night?'night':'day'].fill*f;
+    g.polygonCapColor(d=>{const v=st.rates.get(d.country);return v==null||a<.01?CLEAR:rgba(p.current.scale.color(v),+a.toFixed(3))})},[]);
+
+  /* create once, destroy on unmount */
+  useEffect(()=>{
+    const el=box.current,g=new GlobeGL(el,{animateIn:false,rendererConfig:{antialias:true,alpha:true}});G.current=g;
+    const px=Math.min(2,devicePixelRatio||1);g.renderer().setPixelRatio(px);
+    g.width(el.clientWidth).height(el.clientHeight).backgroundColor(CLEAR).showAtmosphere(true).bumpImageUrl(BUMP)
+      .pointLat('lat').pointLng('lng').pointAltitude('h').pointRadius('r').pointColor('col').pointResolution(14).pointsMerge(false).pointLabel(()=>'')
+      .ringLat('lat').ringLng('lng').ringAltitude(.008).ringColor(()=>t=>`rgba(255,244,230,${(1-t)*.95})`).ringMaxRadius('max').ringPropagationSpeed('speed').ringRepeatPeriod(1100)
+      .polygonGeoJsonGeometry('geometry').polygonAltitude(.004).polygonSideColor(()=>CLEAR).polygonStrokeColor(()=>'rgba(255,255,255,0.14)').polygonsTransitionDuration(0).polygonCapColor(()=>CLEAR).polygonLabel(()=>'')
+      .arcStartLat('aLat').arcStartLng('aLng').arcEndLat('bLat').arcEndLng('bLng').arcColor('color').arcStroke(.5).arcAltitudeAutoScale(.35).arcDashLength(.4).arcDashGap(.25).arcDashInitialGap('gap').arcDashAnimateTime(still?0:2400).arcsTransitionDuration(still?0:500).arcLabel(()=>'')
+      .htmlLat('lat').htmlLng('lng').htmlAltitude(.012).htmlTransitionDuration(0).htmlElement(d=>{const e=document.createElement('div');e.className='g-name';const s=document.createElement('span');s.textContent=d.name;e.append(s);return e})
+      // only cities (and the solid globe in front of far-side cities) take the pointer: never countries or arcs
+      .pointerEventsFilter(o=>{for(let x=o;x;x=x.parent){const t=x.__globeObjType;if(t)return t==='point'||t==='globe'}return false})
+      .onPointClick(d=>p.current.onSel(d.id))
+      .onPointHover(d=>{const id=d?.id||null;if(id===st.hover)return;st.hover=id;paint(140);names();
+        if(!d){setTip(null);return}setSpin(false);const q=g.getScreenCoords(d.lat,d.lng,.02),W=el.clientWidth,H=el.clientHeight;setTip({id,x:q.x+290>W?Math.max(8,q.x-284):q.x+20,y:Math.max(8,Math.min(H-250,q.y-90))})})
+      .onZoom(({altitude})=>{
+        st.alt=altitude;
+        const f=Math.round(Math.max(0,Math.min(1,altitude>MACRO?1:(altitude-GONE)/(MACRO-GONE)))*12)/12;if(f!==st.fade){st.fade=f;shade()}
+        const s=Math.round(Math.log2(Math.max(.02,altitude))*4);if(s!==st.step){st.step=s;paint(0)}
+        clearTimeout(st.late);st.late=setTimeout(names,120)});
+    const mat=g.globeMaterial();mat.bumpScale=6;if('shininess' in mat)mat.shininess=6;
+    const c=g.controls();c.autoRotateSpeed=.45;c.enableDamping=true;c.dampingFactor=.12;c.minDistance=101.5;c.maxDistance=520;c.addEventListener('start',()=>{setSpin(false);setTip(null)});
+    g.pointOfView({lat:CENTER.All[1],lng:CENTER.All[0],altitude:POV.All},0);
+    const ro=new ResizeObserver(()=>{const w=el.clientWidth,h=el.clientHeight;if(w&&h){g.width(w).height(h);names()}});ro.observe(el);
+    // fetch the other skin early so Day / Night switches without a wait
+    const warm=setTimeout(()=>{const i=new Image();i.crossOrigin='anonymous';i.src=SKIN.night.img},2500);
+    let live=true;worldReady.then(()=>{if(live&&WORLD?.countries){st.shapes=WORLD.countries.features.filter(f=>f.properties.name!=='Antarctica').map(f=>({geometry:f.geometry,country:ATLAS[f.properties.name]||f.properties.name}));setReady(true)}});
+    return()=>{live=false;ro.disconnect();clearTimeout(warm);clearTimeout(st.late);G.current=null;const gl=g.renderer();st.lights?.dispose();st.lights=null;g._destructor();gl.forceContextLoss();el.replaceChildren();st.pts.clear();st.names=null}
+  },[]);
+
+  useEffect(()=>{const s=SKIN[night?'night':'day'];G.current.globeImageUrl(s.img).atmosphereColor(s.air).atmosphereAltitude(s.airAlt);shade();
+    // at night only the city-light pixels glow; land and sea keep their normal shading
+    const m=G.current.globeMaterial(),glow=map=>{m.emissiveMap=map;m.emissive.set(map?'#ffffff':'#000000');m.emissiveIntensity=map?1.5:1;m.needsUpdate=true};glow(null);
+    if(!night)return;const t=setInterval(()=>{if(m.map?.image?.src?.endsWith('earth-night.jpg')){clearInterval(t);try{glow(st.lights??=lightsOf(m.map))}catch{}}},80);return()=>clearInterval(t)},[night]);
+  useEffect(()=>{paint(400);names()},[cities,codes,metric,scale,focus,sel]);
+  useEffect(()=>{ // population-weighted average of each country's tracked cities; in Total cases mode, the average city
+    const m=new Map();for(const c of pool){const o=m.get(c.country)||[0,0,0],v=val(c,codes,metric);m.set(c.country,[o[0]+v*c.population,o[1]+c.population,o[2]+v])}
+    const n=d3.rollup(pool,v=>v.length,c=>c.country);
+    st.rates=new Map([...m].map(([k,[a,b,s]])=>[k,metric==='rate'?a/b:s/n.get(k)]));
+    if(ready&&!st.drawn){st.drawn=true;G.current.polygonsData(st.shapes)}shade()},[pool,codes,metric,scale,ready]);
+  useEffect(()=>{
+    if(!arcs){G.current.arcsData([]);return}
+    const hub=HUBS.map(n=>pool.find(c=>c.name===n)),near=new Set(cities.map(c=>c.id));
+    const col=c=>rgba(scale.color(val(c,codes,metric)),.8);
+    G.current.arcsData(ROUTES.map(([i,j],n)=>[hub[i],hub[j],n]).filter(([a,b])=>a&&b&&(near.has(a.id)||near.has(b.id))).map(([a,b,n])=>({aLat:a.lat,aLng:a.lng,bLat:b.lat,bLng:b.lng,gap:(n*.37)%1,color:[col(a),col(b)]})));
+  },[arcs,pool,cities,codes,metric,scale]);
+  useEffect(()=>{const c=sel&&pool.find(c=>c.id===sel);G.current.ringsData(c?[{lat:c.lat,lng:c.lng,max:still?1.6:3.4,speed:still?.4:2.2}]:[])},[sel]);
+  useEffect(()=>{const c=G.current.controls();c.autoRotate=spin},[spin]);
+
+  /* region, city and search flying */
+  const fly=(lat,lng,altitude,ms=1000)=>{setTip(null);G.current?.pointOfView({lat,lng,altitude},still?0:ms)};
+  const home=()=>fly(CENTER[region][1],CENTER[region][0],POV[region]||1.6);
+  const first=useRef(true);
+  useEffect(()=>{if(first.current){first.current=false;if(region==='All')return}if(region!=='All')setSpin(false);home()},[region]);
+  useEffect(()=>{setTip(null);const c=sel&&pool.find(c=>c.id===sel);if(c){setSpin(false);fly(c.lat,c.lng,Math.min(st.alt,.75))}},[sel]);
+  const only=focus&&focus.size===1?[...focus][0]:null;useEffect(()=>{const c=only&&pool.find(c=>c.id===only);if(c){setSpin(false);fly(c.lat,c.lng,Math.min(st.alt,.9))}},[only]);
+  const zoom=f=>{const v=G.current.pointOfView();fly(v.lat,v.lng,Math.max(.05,Math.min(4,v.altitude*f)),260)};
+  const key=e=>{const m={ArrowLeft:[0,-12],ArrowRight:[0,12],ArrowUp:[10,0],ArrowDown:[-10,0]}[e.key];if(m){e.preventDefault();setSpin(false);const v=G.current.pointOfView(),s=Math.min(1,v.altitude/1.5);fly(Math.max(-85,Math.min(85,v.lat+m[0]*s)),v.lng+m[1]*s,v.altitude,200)}else if(e.key==='+'||e.key==='=')zoom(.75);else if(e.key==='-')zoom(1.33)};
+
+  return html`<section class="card stage" aria-label="City map">
+    <div ref=${box} id="globe-canvas" class="globe3d" tabIndex="0" role="img" aria-label="Satellite globe of ${cities.length} cities. Arrow keys rotate, plus and minus zoom. The rankings table lists the same cities." onKeyDown=${key} onPointerLeave=${()=>{if(st.hover){st.hover=null;setTip(null);paint(140);names()}}}/>
+    ${bar}<${GlobeTools} zoomIn=${()=>zoom(1/1.4)} zoomOut=${()=>zoom(1.4)} reset=${home} spin=${spin} setSpin=${setSpin}/>
+    <${GlobeLegend} ...${{label,metric,scale}}>From afar, countries are shaded by the average of their tracked cities.${arcs?' Arcs are illustrative travel links between major hubs, not tracked spread of disease.':''}<//>
+    <${GlobeTip} tip=${tip} ...${{cities,codes,metric,scale}}/></section>`;
+}
+
+/* ---------- parts shared by the 3D globe and the D3 map ---------- */
+const GlobeTools=({zoomIn,zoomOut,reset,spin,setSpin})=>html`<div class="tools"><button class="icon" aria-label="Zoom in" onClick=${zoomIn}><${Icon} n="plus"/></button><button class="icon" aria-label="Zoom out" onClick=${zoomOut}><${Icon} n="minus"/></button><button class="icon" aria-label="Reset view" onClick=${reset}><${Icon} n="reset"/></button>
+  ${setSpin&&html`<button class="icon" aria-label=${spin?'Stop rotation':'Start rotation'} onClick=${()=>setSpin(!spin)}><${Icon} n=${spin?'pause':'play'}/></button>`}</div>`;
+const GlobeLegend=({label,metric,scale,children})=>html`<div class="legend num">${label}, ${metric==='rate'?'rate per 100k':'total cases'}<i></i><div><span>${show(scale.a,metric)}</span><span>${show(scale.mid,metric)}</span><span>${show(scale.b,metric)}</span></div>${children&&html`<p>${children}</p>`}</div>`;
+function GlobeTip({tip,cities,codes,metric,scale}){
+  const tc=tip&&cities.find(c=>c.id===tip.id),top=tc&&topOf(tc,codes);if(!tc)return null;
+  return html`<div class="tip num" key=${tc.id} style=${{left:tip.x,top:tip.y}}><div class="row"><h3>${tc.name}</h3><${Badge} t=${scale.tier(val(tc,codes,metric))} small/></div><span class="mute">${flag(tc.country)} ${tc.country}</span>
+      <div class="row"><span class="mute">Population</span><b>${short(tc.population)}</b></div><div class="row"><span class="mute">Rate per 100k</span><b>${int(sum(tc,codes))}</b></div>${metric==='total'&&html`<div class="row"><span class="mute">Estimated cases</span><b>${short(val(tc,codes,'total'))}</b></div>`}
+      ${top&&html`<hr/><div class="mute">Top condition</div><b>${top.condition_name}</b><div class="row"><${Code} c=${top.icd10_code}/><span>${int(top.rate_per_100k)} per 100k</span></div>`}</div>`;
+}
+
+/* ---------- Globe: picks the view and holds the toolbar ---------- */
+const Globe=props=>{
+  const [flat,setFlat]=useState(false),[night,setNight]=useState(false),three=webgl(),infectious=isInfectious(props.codes),[arcs,setArcs]=useState(infectious);
+  // arcs follow the filter: on for infectious codes, off for everything else; the pill overrides until the next change
+  const key=props.codes.join();useEffect(()=>setArcs(infectious),[key]);
+  const bar=html`<div class="gbar"><div class="seg" role="group" aria-label="Map type"><button aria-pressed=${!flat} onClick=${()=>setFlat(false)}>${three?'3D Satellite':'Globe'}</button><button aria-pressed=${flat} onClick=${()=>setFlat(true)}>Flat map</button></div>
+    ${!flat&&three&&html`<div class="seg" role="group" aria-label="Globe lighting"><button aria-pressed=${!night} onClick=${()=>setNight(false)}>Day</button><button aria-pressed=${night} onClick=${()=>setNight(true)}>Night</button></div>
+    <div class="seg"><button id="arcs-toggle" aria-pressed=${arcs} title="Illustrative links between travel hubs" onClick=${()=>setArcs(!arcs)}>Flight / Spread Arcs</button></div>`}</div>`;
+  return flat||!three?html`<${CanvasGlobe} key=${flat?'flat':'ball'} ...${props} flatMap=${flat} bar=${bar}/>`:html`<${Globe3D} ...${props} night=${night} arcs=${arcs} bar=${bar}/>`;
+};
 
 /* ---------- side panel and drawer ---------- */
 const PinBtn=({id,name,pins,onPin,wide})=>{const on=pins.includes(id);return html`<button class=${wide?'btn':'icon pinb'} aria-pressed=${on} aria-label=${wide?undefined:on?`Unpin ${name}`:`Pin ${name} to compare`} title=${on?'Pinned to Compare':'Pin to Compare'} onClick=${e=>{e.stopPropagation();onPin(id)}}><${Icon} n=${on?'check':'thumb'}/>${wide&&(on?'Pinned to Compare':'Pin to Compare')}</button>`};
@@ -561,7 +603,7 @@ function App({boot}){
       ${simOn&&!simOpen&&html`<div class="line"><span class="active"><b>Simulated Projection</b><span class="num">${short(gains.all)} cases prevented</span><button aria-label="Return to baseline data" onClick=${()=>setSimOn(false)}><${Icon} n="x"/></button></span><span class="mute small">All views show projected rates, not the baseline.</span></div>`}
       ${code&&html`<div class="line"><span class="active"><${Code} c=${code}/><b>${ICD.get(code).name}</b><button aria-label="Clear ICD-10 filter" onClick=${()=>setCode('')}><${Icon} n="x"/></button></span><span class="mute small">${ICD.get(code).chapter}${ICD.get(code).who!==code?`. WHO edition code: ${ICD.get(code).who}`:''}</span></div>`}</section>
     ${simOpen&&html`<${F.Simulator} ...${{sim,setSim,label}} on=${simOn} setOn=${setSimOn} saved=${gains.all} byLever=${gains} count=${list.length} close=${()=>setSimOpen(false)}/>`}
-    ${view==='globe'&&html`<div class="view"><div class="work"><${Globe} ...${{cities:regional,codes,metric,scale,sel,region,focus,label}} onSel=${setSel}/><${Side} ...${{city,list,all,codes,metric,scale,label,code,median,clearQ}} onSel=${setSel} onCode=${pickCode} ...${{pins,onPin,simOn}} onBrief=${setBrief}/></div>
+    ${view==='globe'&&html`<div class="view"><div class="work"><${Globe} ...${{cities:regional,all,codes,metric,scale,sel,region,focus,label}} onSel=${setSel}/><${Side} ...${{city,list,all,codes,metric,scale,label,code,median,clearQ}} onSel=${setSel} onCode=${pickCode} ...${{pins,onPin,simOn}} onBrief=${setBrief}/></div>
       <dl class="kpis num"><div class="card"><dt>Cities shown</dt><dd>${list.length} <small>of ${all.length}</small></dd></div><div class="card"><dt>Residents covered</dt><dd>${short(pop)}</dd></div><div class="card"><dt>Estimated cases</dt><dd>${short(cases)}</dd></div><div class="card"><dt>Average rate per 100k</dt><dd>${pop?int(cases/pop*1e5):'–'} <small>weighted</small></dd></div></dl></div>`}
     ${view==='analytics'&&html`<${Analytics} ...${{all,list,regional,codes,cat,code,label,metric}} onOpen=${openCity} onCode=${pickCode}/>`}
     ${view==='rankings'&&html`<${Table} ...${{list,codes,metric,scale,label,median,clearQ,pins,onPin}} onExport=${exportList} onOpen=${openCity} onCode=${pickCode}/>`}
