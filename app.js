@@ -618,6 +618,57 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   </section>`;
 }
 
+/* ---------- bottom ad bar ----------
+   The bar itself is in index.html, with notes on where the AdSense numbers go. This slides it in, fills it and closes it. */
+const AD_DELAY=1200;
+function adBar(onLink){
+  const bar=document.getElementById('ad-bar');if(!bar)return;
+  const body=document.body,ins=bar.querySelector('ins.adsbygoogle'),unit=!!ins&&/^ca-pub-\d{8,}$/.test(ins.dataset.adClient)&&/^\d{5,}$/.test(ins.dataset.adSlot);
+  let closed=false,anchor=false;try{closed=sessionStorage.getItem('ghm-ad-closed')==='1'}catch{}
+  const show=on=>{bar.classList.toggle('on',on);bar.inert=!on;body.classList.toggle('ad-on',on||anchor)};
+  const fill=()=>{ // asks Google for an ad; until one arrives, or if none does, the sponsor line stays
+    if(!unit||bar.dataset.asked)return;bar.dataset.asked='1';
+    new MutationObserver(()=>bar.classList.toggle('filled',ins.dataset.adStatus==='filled')).observe(ins,{attributes:true,attributeFilter:['data-ad-status']});
+    if(!document.querySelector('script[src*="adsbygoogle.js"]')){const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+ins.dataset.adClient;document.head.append(s)}
+    try{(window.adsbygoogle=window.adsbygoogle||[]).push({})}catch(e){console.info('No ad:',e.message)}};
+  // Google's own anchor ad takes over the bottom edge when it appears; the timeline then rises by its height instead
+  const google=x=>{const now=x.dataset.anchorStatus==='displayed',h=x.offsetHeight,low=x.getBoundingClientRect().bottom>innerHeight/2;if(now&&(!h||!low))return;if(now===anchor)return;anchor=now;now?body.style.setProperty('--ad',h+'px'):body.style.removeProperty('--ad');show(!now&&!closed&&ready)};
+  const look=n=>{if(n.nodeType===1&&n.matches('ins.adsbygoogle')){google(n);watch.observe(n,{attributes:true,attributeFilter:['data-anchor-status','style']})}},watch=new MutationObserver(ms=>ms.forEach(m=>m.type==='childList'?m.addedNodes.forEach(look):google(m.target)));
+  if(document.querySelector('script[src*="adsbygoogle.js"]')){watch.observe(body,{childList:true});[...body.children].forEach(look)}
+  let ready=false;const timer=setTimeout(()=>{ready=true;if(!closed&&!anchor){show(true);fill()}},AD_DELAY);
+  const click=e=>{if(e.target.closest('.adclose')){closed=true;try{sessionStorage.setItem('ghm-ad-closed','1')}catch{}show(false)}else if(e.target.closest('a[href="#sponsor"]')){e.preventDefault();onLink()}};bar.addEventListener('click',click);
+  return()=>{clearTimeout(timer);watch.disconnect();bar.removeEventListener('click',click);show(false)}
+}
+
+/* ---------- methodology and privacy ---------- */
+const CONTACT=''; // your public email address, such as 'hello@globalhealthmonitor.org'. A privacy page needs one; while this is empty, no address is shown
+const ABOUT=['methodology','privacy','sponsor'],aboutOf=()=>{const h=location.hash.slice(1);return ABOUT.includes(h)?h:null};
+const Out=({to,children})=>html`<a href=${to} target="_blank" rel="noopener">${children}</a>`,Mail=()=>html`<a href=${'mailto:'+CONTACT}>${CONTACT}</a>`;
+function About({at,updated}){
+  useEffect(()=>{if(at!=='methodology')document.getElementById('about-'+at)?.scrollIntoView({block:'start'})},[at]);
+  return html`<div class="prose">
+    <section id="about-methodology"><h3>How the rates are made</h3>
+      <p><b>Every rate on this site is a modeled estimate.</b> None is an official city count, and none was downloaded from the databases of the organizations below. Their published work sets the frame: which conditions to cover, how they are defined, and how burden broadly differs between regions.</p>
+      <p>For each of ${ICD.size} ICD-10 conditions, a city starts from the typical rate of its region. That rate is adjusted for the country, chiefly for infectious disease, and then for the city. Smaller cities are modeled from nearby cities and the pattern of their country.</p>
+      <p>Rates are crude, for all ages, per 100,000 residents. Earlier years are back-casts that apply one yearly growth rate per region and category; they are not records. PM2.5 values are approximate annual means, not monitor readings.</p></section>
+    <section><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><${Out} to=${u}>${n}<//>: ${d}</li>`)}</ul>
+      <p>None of them has reviewed or endorsed this site. City names, positions and populations come mostly from <${Out} to="https://www.geonames.org">GeoNames<//> (CC BY 4.0).</p></section>
+    <section><h3>What not to use it for</h3><p>This is an educational tool. Please do not use it for diagnosis, treatment, coding, billing or policy decisions. For official figures, go to the organizations above. For a health concern, talk with a clinician.</p></section>
+    <section id="about-privacy"><h3>Privacy</h3>
+      <p><b>What you give us.</b> Nothing. There are no accounts or forms. Searches and filters stay in your browser, though a filtered view shows in the page address, so it is shared if you send the link.</p>
+      <p><b>What your browser keeps.</b> Your pinned cities, saved views, and a copy of the site for offline use. If you close the ad bar, that is remembered until you close the tab. You can clear all of it in your browser settings.</p>
+      <p><b>Analytics.</b> <${Out} to="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics<//> counts visits and measures page speed. Cloudflare says that it does this without cookies and without fingerprinting visitors.</p>
+      <p><b>Services that deliver the page.</b> The host (Render), Google Fonts, jsDelivr, unpkg and the map provider (Esri) receive your IP address and browser type, as any web server does.</p></section>
+    <section><h3>Advertising and cookies</h3>
+      <p>The site may show ads from Google AdSense, Carbon Ads or direct sponsors. When Google ads are shown:</p>
+      <ul><li>Third-party vendors, including Google, use cookies to serve ads based on your earlier visits to this and other websites.</li>
+        <li>Google’s advertising cookies let Google and its partners show you ads based on those visits.</li>
+        <li>These companies may also read cookies, web beacons and IP addresses to deliver and measure ads.</li></ul>
+      <p>You can turn off personalized ads in <${Out} to="https://www.google.com/settings/ads">Google Ads Settings<//>, or for many other companies at <${Out} to="https://www.aboutads.info/choices/">aboutads.info<//>. See also <${Out} to="https://policies.google.com/technologies/partner-sites">how Google uses data from sites that use its services<//>.</p>
+      <p>Advertisers have no say in the figures shown here.</p></section>
+    <section id="about-sponsor"><h3>Support and sponsorship</h3><p>The monitor is free to use. Ads and sponsors help pay for hosting and map images.${CONTACT?html` To sponsor it, write to <${Mail}/>.`:' Details for sponsors will be posted here.'}</p></section>
+    <section><p class="mute small">${CONTACT&&html`Questions about this page or your privacy: <${Mail}/>. `}Privacy text effective December 24, 2026. Data last updated ${when(updated)}.</p></section></div>`}
+
 /* ---------- side panel and drawer ---------- */
 const PinBtn=({id,name,pins,onPin})=>{const on=pins.includes(id);return html`<button class="icon pinb" aria-pressed=${on} aria-label=${on?`Unpin ${name}`:`Pin ${name} to compare`} title=${on?'Pinned to Compare':'Pin to Compare'} onClick=${e=>{e.stopPropagation();onPin(id)}}><${Icon} n=${on?'check':'thumb'}/></button>`};
 // optional live reading from your own OpenAQ relay (window.OPENAQ_PROXY in data.js); silent when unset or failing
@@ -742,7 +793,7 @@ const DEFAULT_PINS=['los angeles|united states','tokyo|japan','london|united kin
 function App({boot}){
   const [data]=useState(dataset),link=useRef(null);link.current??=readLink(data.cities);const L=link.current; // what the address asked for
   const [view,setView]=useState(viewOf()||(L.sel||L.pins?'globe':boot.view)||'globe');
-  const [panel,setPanel]=useState(wantsCompare()||L.pins&&!L.sel&&!viewOf()?'compare':boot.panel||null),[menu,setMenu]=useState(false),[map,setMap]=useState(boot.map||'pins'),[webgl,setWebgl]=useState(EARTH!==false),[cmd,setCmd]=useState(null),[story,setStory]=useState(null);
+  const [about,setAbout]=useState(aboutOf()||'methodology'),[panel,setPanel]=useState(aboutOf()?'about':wantsCompare()||L.pins&&!L.sel&&!viewOf()?'compare':boot.panel||null),[menu,setMenu]=useState(false),[map,setMap]=useState(boot.map||'pins'),[webgl,setWebgl]=useState(EARTH!==false),[cmd,setCmd]=useState(null),[story,setStory]=useState(null);
   const [year,setYear]=useState(L.year||boot.year||NOW),[playing,setPlaying]=useState(false);
   const [cat,setCat]=useState(CAT[boot.cat]?boot.cat:'All'),[code,setCode]=useState(L.code||(ICD.has(boot.code)?boot.code:'')),[region,setRegion]=useState(boot.region||'All'),[metric,setMetric]=useState(boot.metric||'rate');
   const [sel,setSel]=useState(L.sel||boot.sel||null),[q,setQ]=useState(boot.q||''),[toast,setToast]=useState(null),[sugg,setSugg]=useState(false);
@@ -751,9 +802,10 @@ function App({boot}){
   const [sim,setSim]=useState({...F.ZERO,...boot.sim}),[simOn,setSimOn]=useState(!!boot.simOn),[brief,setBrief]=useState(null),[tour,setTour]=useState(-1);
   const setPins=p=>{setPinsRaw(p);F.store.set('gchdm-pins',p)},setSaved=v=>{setSavedRaw(v);F.store.set('gchdm-views',v)};
   const live=useRef();live.current={view,year,cat,code,region,metric,sel,q,pins,saved,sim,simOn,panel,map};
-  useEffect(()=>{try{window.claude?.hot?.snapshot(()=>live.current)}catch{}const f=()=>{if(wantsCompare())setPanel('compare');else if(viewOf())setView(viewOf())};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
+  useEffect(()=>{try{window.claude?.hot?.snapshot(()=>live.current)}catch{}const f=()=>{if(aboutOf())toAbout.current(aboutOf());else if(wantsCompare())setPanel('compare');else if(viewOf())setView(viewOf())};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),9000);return()=>clearTimeout(t)},[toast]);
-  const openPanel=x=>{setToast(t=>t?.act?null:t);setMenu(false);if(innerWidth<=1100)setSel(null);setPanel(x)};
+  const openPanel=x=>{setToast(t=>t?.act?null:t);setMenu(false);if(innerWidth<=1100)setSel(null);setPanel(x)},openAbout=(at='methodology')=>{setAbout(at);openPanel('about')};
+  const toAbout=useRef();toAbout.current=openAbout;useEffect(()=>adBar(()=>toAbout.current('sponsor')),[]);
   const go=v=>{setToast(t=>t?.act?null:t);setMenu(false);setPanel(p=>p==='sim'?p:null);setView(v);if(v!==view)scrollTo({top:0});try{location.hash=v}catch{}};
   const simD=React.useDeferredValue(sim),yearD=React.useDeferredValue(year),cache=useRef({});
   // each year is worked out once per dataset, so replaying the timeline is instant
@@ -778,8 +830,8 @@ function App({boot}){
   const suggest=[label,region==='All'?'':'in '+region,metric==='total'?'by total cases':'',byCity?`matching ${q}`:''].filter(Boolean).join(' ');
   /* the address always describes what is on screen, and Copy Share Link gives the same address on the public site */
   const slugs=useMemo(()=>slugsFor(data.cities),[data]),pinSlugs=pins.map(id=>slugs.get(id)).filter(Boolean),ownPins=panel==='compare'||pins.join()!==DEFAULT_PINS.join();
-  const here=linkOf({city:slugs.get(sel),icd:code,compare:ownPins?pinSlugs:null,year},panel==='compare'?'#compare':view==='globe'?'':'#'+view);
-  useEffect(()=>{const t=setTimeout(()=>{try{history.replaceState(history.state,'',location.pathname+here+(location.hash&&view==='globe'&&panel!=='compare'?'#globe':''))}catch{}},250);return()=>clearTimeout(t)},[here]);
+  const here=linkOf({city:slugs.get(sel),icd:code,compare:ownPins?pinSlugs:null,year},panel==='compare'?'#compare':panel==='about'?'#'+about:view==='globe'?'':'#'+view);
+  useEffect(()=>{const t=setTimeout(()=>{try{history.replaceState(history.state,'',location.pathname+here+(location.hash&&view==='globe'&&panel!=='compare'&&panel!=='about'?'#globe':''))}catch{}},250);return()=>clearTimeout(t)},[here]);
   const share=async id=>{const url=SITE+'/'+(typeof id==='string'?linkOf({city:slugs.get(id),icd:code,year}):here);setToast(await copyText(url)?{msg:'Link copied!',link:true}:{msg:url})};
   const exportList=async(kind,cs)=>{const set=new Set(codes),out=cs.map(c=>({...c,conditions:c.conditions.filter(x=>set.has(x.icd10_code))})),body=kind==='csv'?csvOf(out):jsonOf(out.map(plain),data.at),name='city-health-filtered.'+kind,r=await saveFile(name,body,kind==='csv'?'text/csv':'application/json');
     setToast(r==='saved'?{msg:name+' saved.'}:r==='declined'?{msg:'The export was cancelled.'}:{msg:'This view cannot save files.',act:['Copy instead',async()=>{try{await navigator.clipboard.writeText(body);setToast({msg:'Copied to the clipboard.'})}catch{setToast({msg:'Copying was blocked too. Try another browser.'})}}]})};
@@ -831,6 +883,7 @@ function App({boot}){
           <hr/>
           ${item('share','link','Copy Share Link','To exactly what you see now',()=>share())}
           ${item('tour','play','Take a 30-Second Tour','See where everything is',startTour)}
+          ${item('about-open','list','Methodology & Privacy','Where the figures come from',()=>openAbout())}
           <p>Last updated ${when(data.at)}</p></div>`}</div></nav></header>
     ${filters}
     <main class=${view==='globe'?'':'page'}>
@@ -839,7 +892,7 @@ function App({boot}){
         <section class="stories" aria-label="Stories"><p class="lab">Start with a question</p><ul>${STORIES.map(t=>html`<li key=${t.id}><button id=${'story-'+t.id} aria-pressed=${telling?.id===t.id} onClick=${()=>tell(t)}>${t.name}</button></li>`)}</ul>
           ${telling&&!city?html`<div class="caption" role="status"><p>${story.text}</p>${telling.act&&html`<button class="link" onClick=${seeAir}>${telling.act}</button>`}</div>`:!list.length&&html`<div class="caption" role="status"><p>Nothing matches these filters.</p><button class="link" onClick=${clearAll}>Clear filters</button></div>`}</section>
         ${city&&html`<${Side} ...${{city,list,all,codes,metric,scale,label,trendLabel,code,median}} updated=${data.at} year=${yearD} onShare=${share} onSel=${setSel} onCode=${pickCode} ...${{pins,onPin,simOn}} onBrief=${setBrief}/>`}
-        <div class="base">${time}<button class="link peek" onClick=${()=>document.getElementById('glance').scrollIntoView({behavior:still?'auto':'smooth'})}>Key figures<${Icon} n="down"/></button></div>
+        <div class="base">${time}<button class="link peek" onClick=${()=>document.getElementById('glance').scrollIntoView({behavior:still?'auto':'smooth'})}>Key figures<${Icon} n="down"/></button><button class="link peek wideonly" id="about-link" onClick=${()=>openAbout()}>Methodology & Privacy</button></div>
       </div>
       <section class="page glance" id="glance">
         <dl class="kpis"><div><dt>Cities shown</dt><dd>${int(list.length)}<small>of ${int(all.length)}</small></dd></div><div><dt>Residents covered</dt><dd>${short(pop)}</dd></div><div><dt>Estimated cases</dt><dd>${short(cases)}</dd></div><div><dt>Average rate per 100,000</dt><dd>${pop?int(cases/pop*1e5):'–'}<small>weighted</small></dd></div></dl>
@@ -850,11 +903,12 @@ function App({boot}){
     ${panel==='sim'&&html`<${F.Slide} id="sim-panel" side="left" title="What-If Simulator" about="Move a slider and watch the globe, charts and rankings respond." close=${()=>setPanel(null)}><${F.Simulator} ...${{sim,setSim,label}} on=${simOn} setOn=${setSimOn} saved=${gains.all} byLever=${gains} count=${list.length}/><//>`}
     ${panel==='compare'&&html`<${F.Slide} id="compare-panel" wide scrim title="Compare Cities" about="Pin up to four cities to see them side by side." close=${()=>setPanel(null)}><${F.Compare} ...${{all,pins,setPins,cat,codes,label,trendLabel,metric,data,simOn}} year=${yearD} onOpen=${openCity} onCode=${pickCode}/><//>`}
     ${panel==='views'&&html`<${F.Slide} id="views-panel" scrim title="Saved Views" about="Return to a set of filters in one click." close=${()=>setPanel(null)}><${F.Views} ...${{saved,setSaved,suggest}} current=${{cat,code,region,metric,q,year}} apply=${v=>{applyView(v);setPanel(null)}}/><//>`}
+    ${panel==='about'&&html`<${F.Slide} id="about-panel" scrim title="Methodology & Privacy" about="How the figures are made, and what happens to your data." close=${()=>setPanel(null)}><${About} at=${about} updated=${data.at}/><//>`}
     <footer><div><div><h3>Medical data disclaimer</h3><p>The built-in figures are modeled estimates made for this prototype. They follow broad national and regional patterns; they are not official city counts and were not taken from the databases of the organizations listed here. Please do not use them for diagnosis, treatment, coding, billing or policy decisions. For a health concern, talk with a clinician.</p>
       <p>Codes follow ICD-10-CM, with the WHO edition’s form shown where it differs, and chapters follow the WHO edition. Rates are crude, for all ages. A person with two conditions counts in both, so totals are diagnoses rather than people. Influenza, pneumonia, tuberculosis, malaria, dengue and gastroenteritis are episodes per year that reach medical care. Urban boundaries differ between cities.</p>
       <p>Most city names, positions and populations come from <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0). Their disease rates and air quality are modeled from nearby cities and the country’s pattern.</p>
       <p>Earlier years on the timeline are not records. They apply one yearly growth rate per region and category to the current rates, at today’s population. PM2.5 values are approximate recent annual means, not monitor readings, and stay the same on the timeline.</p></div>
-      <div><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><a href=${u} target="_blank" rel="noopener">${n}</a>: ${d}</li>`)}</ul></div></div><p class="stamp" id="stamp">Last updated ${when(data.at)}</p></footer>
+      <div><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><a href=${u} target="_blank" rel="noopener">${n}</a>: ${d}</li>`)}</ul></div></div><p class="stamp" id="stamp">Last updated ${when(data.at)}. <button class="link" id="about-foot" onClick=${()=>openAbout()}>Methodology & Privacy</button></p></footer>
     <${F.Brief} city=${brief&&all.find(c=>c.id===brief)||null} data=${data} simOn=${simOn} year=${yearD} url=${SITE+'/'+linkOf({city:slugs.get(brief),year})} close=${()=>setBrief(null)} saveFile=${saveFile}/>
     ${tour>=0&&html`<${F.Tour} step=${tour} setStep=${setTour}/>`}
     ${toast&&html`<div class="toast" role="status">${toast.link&&html`<${Icon} n="check"/>`}<span>${toast.msg}</span>${toast.act&&html`<button onClick=${()=>{const f=toast.act[1];setToast(null);f()}}>${toast.act[0]}</button>`}</div>`}`;
