@@ -666,7 +666,7 @@ function standing(city,all){
 }
 
 /* ---------- methodology and privacy ---------- */
-const CONTACT=''; // your public email address, such as 'hello@globalhealthmonitor.org'. A privacy page needs one; while this is empty, no address is shown
+const CONTACT='victorzong2@gmail.com'; // shown publicly in the Methodology & Privacy drawer
 const ABOUT=['methodology','privacy','sponsor'],aboutOf=()=>{const h=location.hash.slice(1);return ABOUT.includes(h)?h:null};
 const Out=({to,children})=>html`<a href=${to} target="_blank" rel="noopener">${children}</a>`,Mail=()=>html`<a href=${'mailto:'+CONTACT}>${CONTACT}</a>`;
 function About({at,updated}){
