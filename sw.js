@@ -1,12 +1,12 @@
 // Global City Health & Disease Monitor: service worker
 // Your own files are network-first: always fresh online, last saved copy offline.
 // Pinned library versions and globe pictures never change, so they are cache-first.
-const VERSION = 'v1'; // change this to clear every visitor's saved copy
+const VERSION = 'v11'; // change this to clear every visitor's saved copy
 const CACHE = 'ghm-' + VERSION;
 
 const CORE = [
   '/', '/index.html', '/styles.css', '/data.js', '/features.js',
-  '/app.js', '/world.json', '/manifest.json', '/icon.svg'
+  '/app.js', '/world.json', '/manifest.json', '/icon.svg', '/privacy.html'
 ];
 
 // The app cannot start offline without these. Keep them the same as in index.html and app.js.
@@ -55,7 +55,8 @@ self.addEventListener('activate', event => {
 async function networkFirst(event) {
   const { request } = event;
   const page = request.mode === 'navigate';
-  const key = page ? '/' : new URL(request.url).pathname; // share links (?city=...) all use the same page
+  const path = new URL(request.url).pathname;
+  const key = path === '/index.html' && page ? '/' : path; // share links (/?city=...) all use the same page; others, such as /privacy.html, are kept apart
   const cache = await caches.open(CACHE);
   try {
     const res = await fetch(page ? request : new Request(request, { cache: 'no-cache' }));
@@ -63,7 +64,7 @@ async function networkFirst(event) {
     if (res.status < 500) return res;
     return (await cache.match(key)) || res;
   } catch (err) {
-    const saved = await cache.match(key);
+    const saved = (await cache.match(key)) || (page && (await cache.match('/')));
     if (saved) return saved;
     throw err;
   }

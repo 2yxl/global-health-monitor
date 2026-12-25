@@ -6,6 +6,11 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://globalhealthmonitor.org/privacy.html</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
     <loc>https://globalhealthmonitor.org/?city=tokyo</loc>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
