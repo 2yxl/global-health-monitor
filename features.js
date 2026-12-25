@@ -206,5 +206,26 @@ function Tour({step,setStep}){
   const y=big?Math.max(12,Math.min(innerHeight-250,r.y+r.h-250)):below?r.y+r.h+12:Math.max(12,r.y-232);
   return html`<div class="tour" role="dialog" aria-modal="true" aria-label="Guided tour"><div class="hole" style=${{left:r.x,top:r.y,width:r.w,height:r.h}}/><div class="tcard" key=${step} style=${{left:x,top:y,width:W}} onKeyDown=${e=>{if(e.key==='Tab'){const b=[...e.currentTarget.querySelectorAll('button')],i=b.indexOf(document.activeElement);e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}}}><span class="mute small">${step+1} of ${STEPS.length}</span><h3>${s[1]}</h3><p>${s[2]}</p><div class="acts"><button class="btn main" ref=${btn} onClick=${()=>setStep(step<STEPS.length-1?step+1:-1)}>${step<STEPS.length-1?'Next':'Start exploring'}</button>${step>0&&html`<button class="btn" onClick=${()=>setStep(step-1)}>Back</button>`}${step<STEPS.length-1&&html`<button class="btn" onClick=${()=>setStep(-1)}>Skip</button>`}</div></div></div>`;
 }
-return {srcOf,Slide,usePages,Pager,Timeline,AirScatter,store,LEVERS,ZERO,project,prevented,Simulator,Compare,Scatter,Chapters,Views,Brief,Tour,MAX};
+/* ---------- twin cities ----------
+   Every city becomes a point: its rate in each disease category plus PM2.5, each divided by how much it varies between cities,
+   so that no measure counts more than another. The closest points are the most alike. Smaller cities are modeled from their
+   neighbors, so the closest would nearly always be next door: the city's own country and anything within 150 km are left out,
+   and each twin comes from a different country. */
+const POINTS=new WeakMap();
+function twinsOf(city,all,n=3){
+  let P=POINTS.get(all);
+  if(!P){const groups=S.CATS.map(k=>[...S.ICD.values()].filter(m=>m.category===k.id).map(m=>m.code)),raw=all.map(c=>[...groups.map(g=>S.sum(c,g)),c.pm25]),sd=raw[0].map((_,j)=>d3.deviation(raw,v=>v[j])||1);
+    POINTS.set(all,P=new Map(all.map((c,i)=>[c.id,raw[i].map((v,j)=>v/sd[j])])))}
+  const me=P.get(city.id);if(!me)return [];
+  const best=new Map();
+  for(const c of all){if(c.country===city.country||S.kmBetween(c,city)<150)continue;const p=P.get(c.id);let d=0;for(let j=0;j<me.length;j++)d+=(p[j]-me[j])**2;const b=best.get(c.country);if(!b||d<b.d)best.set(c.country,{c,d})}
+  return [...best.values()].sort((a,b)=>a.d-b.d).slice(0,n).map(x=>x.c);
+}
+function Twins({city,all,onVisit}){
+  const list=useMemo(()=>twinsOf(city,all),[city.id,all]),codes=[...S.ICD.keys()];if(!list.length)return null;
+  return html`<section class="twins" aria-label="Similar health profiles"><div class="sheethead"><h3>Similar Health Profiles</h3><span class="lab">Per 100,000</span></div>
+    <ul>${list.map(c=>html`<li key=${c.id}><button onClick=${()=>onVisit(c.id)} aria-label=${`Open ${c.name}, ${c.country}`}><span><b>${c.name}</b><small>${c.country}</small></span><span class="fig">${S.int(S.sum(c,codes))}<small>PM2.5 ${+c.pm25.toFixed(1)}</small></span><${S.Icon} n="right"/></button></li>`)}</ul>
+    <p class="mute small">The closest match in three other countries, across ${S.CATS.length} disease categories and PM2.5. Based on modeled rates.</p></section>`;
+}
+return {Twins,srcOf,Slide,usePages,Pager,Timeline,AirScatter,store,LEVERS,ZERO,project,prevented,Simulator,Compare,Scatter,Chapters,Views,Brief,Tour,MAX};
 };

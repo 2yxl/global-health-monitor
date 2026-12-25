@@ -18,6 +18,7 @@ const REGIONS=['Africa','Asia','Europe','North America','South America','Oceania
 const CENTER={All:[20,18],Africa:[18,4],Asia:[95,22],Europe:[14,50],'North America':[-95,35],'South America':[-62,-18],Oceania:[150,-30]};
 const GRID='rgba(255,255,255,.08)',MUTE='#9ca3af',NOW=2026,FIRST=2015,SITE='https://globalhealthmonitor.org';
 const ICONS={
+locate:'<circle cx="12" cy="12" r="7"/><path d="M12 1.5V8"/><path d="M12 16v6.5"/><path d="M1.5 12H8"/><path d="M16 12h6.5"/>',left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',
 globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
 chart:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
 list:'<path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>',
@@ -640,6 +641,30 @@ function adBar(onLink){
   return()=>{clearTimeout(timer);watch.disconnect();bar.removeEventListener('click',click);show(false)}
 }
 
+/* ---------- daily briefing ----------
+   Headlines come from window.HEALTH_NEWS, which daily_update.py writes into data.js. Without any, nothing is drawn. */
+const NEWS=(Array.isArray(window.HEALTH_NEWS)?window.HEALTH_NEWS:[]).filter(n=>n&&typeof n.title==='string'&&n.title&&/^(WHO|CDC)$/.test(n.source)&&/^https:\/\/([\w-]+\.)*(who\.int|cdc\.gov)\//.test(n.url)).slice(0,8);
+const dayOf=s=>{const d=/^\d{4}-\d\d-\d\d$/.test(s)?new Date(s+'T12:00:00Z'):null;return d&&!isNaN(d)?d.toLocaleDateString('en-US',{month:'short',day:'numeric',...(d.getUTCFullYear()===new Date().getFullYear()?{}:{year:'numeric'}),timeZone:'UTC'}):''};
+const useWide=px=>{const m=useMemo(()=>matchMedia(`(min-width:${px}px)`),[px]),[on,setOn]=useState(m.matches);useEffect(()=>{const f=()=>setOn(m.matches);f();m.addEventListener('change',f);return()=>m.removeEventListener('change',f)},[m]);return on};
+function Briefing({close}){
+  const [i,setI]=useState(0),n=NEWS[i],go=k=>setI((i+k+NEWS.length)%NEWS.length);
+  return html`<section class=${'news'+(close?' strip':'')} aria-label="Daily briefing"><span class="lab">Daily Briefing</span><p aria-live="polite"><b class="src" title=${n.source==='WHO'?'World Health Organization':'Centers for Disease Control and Prevention'}>${n.source}</b><a href=${n.url} target="_blank" rel="noopener" title=${n.title}>${n.title}</a><time dateTime=${n.date}>${dayOf(n.date)}</time></p>
+    ${NEWS.length>1&&html`<button class="icon" aria-label="Previous headline" title="Previous headline" onClick=${()=>go(-1)}><${Icon} n="left"/></button><button class="icon" aria-label="Next headline" title="Next headline" onClick=${()=>go(1)}><${Icon} n="right"/></button>`}
+    ${close&&html`<button class="icon" aria-label="Hide the daily briefing" title="Hide for now" onClick=${close}><${Icon} n="x"/></button>`}</section>`;
+}
+
+/* ---------- my city ---------- */
+const kmBetween=(a,b)=>{const r=Math.PI/180,s=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lng-a.lng)*r/2)**2;return 12742*Math.asin(Math.min(1,Math.sqrt(s)))}; // haversine
+const whereAmI=()=>new Promise((yes,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>yes({lat:p.coords.latitude,lng:p.coords.longitude}),no,{timeout:12000,maximumAge:6e5}):no({code:0}));
+const WHERE_NOT={0:'This browser cannot share a location. Search for your city instead.',1:'Location is blocked for this site. Allow it in your browser’s site settings, or search for your city.',2:'Your location could not be found just now. Try again, or search for your city.',3:'Finding your location took too long. Try again, or search for your city.'};
+// how a city stands among all of them: total rate against the middle city, and the share of cities with air as clean or as dirty
+const RANKS=new WeakMap();
+function standing(city,all){
+  const codes=[...ICD.keys()];let r=RANKS.get(all);if(!r)RANKS.set(all,r={rate:d3.median(all,c=>sum(c,codes)),air:d3.median(all,c=>c.pm25)});
+  const pct=Math.round((sum(city,codes)/r.rate-1)*100),share=f=>Math.max(1,Math.round(d3.sum(all,c=>f(c)?1:0)/all.length*100)),low=share(c=>c.pm25<=city.pm25),high=share(c=>c.pm25>=city.pm25);
+  return {pct,rate:r.rate,air:r.air,airText:low<=high?low<50?`Top ${low}% healthiest air quality`:'Air close to the global median':high<50?`Among the ${high}% with the most PM2.5`:'Air close to the global median'};
+}
+
 /* ---------- methodology and privacy ---------- */
 const CONTACT=''; // your public email address, such as 'hello@globalhealthmonitor.org'. A privacy page needs one; while this is empty, no address is shown
 const ABOUT=['methodology','privacy','sponsor'],aboutOf=()=>{const h=location.hash.slice(1);return ABOUT.includes(h)?h:null};
@@ -653,9 +678,11 @@ function About({at,updated}){
       <p>Rates are crude, for all ages, per 100,000 residents. Earlier years are back-casts that apply one yearly growth rate per region and category; they are not records. PM2.5 values are approximate annual means, not monitor readings.</p></section>
     <section><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><${Out} to=${u}>${n}<//>: ${d}</li>`)}</ul>
       <p>None of them has reviewed or endorsed this site. City names, positions and populations come mostly from <${Out} to="https://www.geonames.org">GeoNames<//> (CC BY 4.0).</p></section>
+    ${NEWS.length>0&&html`<section><h3>Daily briefing</h3><p>The headlines are collected once a day from the public news services of WHO and CDC, and each links to the original. They are separate from the modeled rates. Neither agency is connected with this site.</p></section>`}
     <section><h3>What not to use it for</h3><p>This is an educational tool. Please do not use it for diagnosis, treatment, coding, billing or policy decisions. For official figures, go to the organizations above. For a health concern, talk with a clinician.</p></section>
     <section id="about-privacy"><h3>Privacy</h3>
-      <p><b>What you give us.</b> Nothing. There are no accounts or forms. Searches and filters stay in your browser, though a filtered view shows in the page address, so it is shared if you send the link.</p>
+      <p><b>What you give us.</b> There are no accounts or forms. Searches and filters stay in your browser, though a filtered view or an open city shows in the page address, so it is shared if you send the link.</p>
+      <p><b>Your location.</b> It is read only when you press My City and your browser asks you first. Your browser uses it to find the closest city in our list. The coordinates are not sent to us or saved.</p>
       <p><b>What your browser keeps.</b> Your pinned cities, saved views, and a copy of the site for offline use. If you close the ad bar, that is remembered until you close the tab. You can clear all of it in your browser settings.</p>
       <p><b>Analytics.</b> <${Out} to="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics<//> counts visits and measures page speed. Cloudflare says that it does this without cookies and without fingerprinting visitors.</p>
       <p><b>Services that deliver the page.</b> The host (Render), Google Fonts, jsDelivr, unpkg and the map provider (Esri) receive your IP address and browser type, as any web server does.</p></section>
@@ -682,11 +709,11 @@ function LiveAir({city}){
 function Fold({title,hint,children}){const [on,setOn]=useState(false);return html`<section class="fold"><button aria-expanded=${on} onClick=${()=>setOn(!on)}><b>${title}</b><span class="mute small">${hint}</span><${Icon} n="down"/></button>${on&&html`<div class="inside">${children()}</div>`}</section>`}
 const TopList=({list,codes,metric,scale,label,onSel,pins,onPin,clearQ})=>html`<section class="box" id="top-list"><header><div><h2>Highest burden</h2><p class="mute small">${label}, ${metric==='rate'?'per 100,000 residents':'estimated cases'}. Choose a city to open it on the globe.</p></div></header>
   ${list.length?html`<ol class="top10 num">${list.slice(0,10).map((c,i)=>{const v=val(c,codes,metric);return html`<li key=${c.id}><button class="hit" onClick=${()=>onSel(c.id)}><span class="mute fig">${i+1}</span><span>${c.name} <span class="mute small">${c.country}</span></span><span class="fig">${show(v,metric)}</span></button><${PinBtn} id=${c.id} name=${c.name} pins=${pins} onPin=${onPin}/></li>`})}</ol>`:html`<${Empty} title="No cities here"><p>Try another spelling, a country, or a code such as E11.</p><button class="btn" style=${{marginTop:14}} onClick=${clearQ}>Clear search and region</button><//>`}</section>`;
-function Side({city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,list,all,codes,metric,scale,label,onSel,onCode,code,median,updated}){
+function Side({onVisit,city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,list,all,codes,metric,scale,label,onSel,onCode,code,median,updated}){
   const ref=useRef(),[more,setMore]=useState(false);useEffect(()=>{if(ref.current)ref.current.scrollTop=0;setMore(false)},[city.id]);
   useEffect(()=>{const f=e=>e.key==='Escape'&&!document.querySelector('dialog[open],.tour,.menu,.sugg,.slide,.picklist')&&onSel(null);addEventListener('keydown',f);return()=>removeEventListener('keydown',f)},[city.id]);
   const rank=list.findIndex(c=>c.id===city.id)+1,v=val(city,codes,metric),set=new Set(codes),first=topOf(city,codes),air=airOf(city.pm25),pinned=pins.includes(city.id);
-  const conds=[...city.conditions].sort((a,b)=>set.has(b.icd10_code)-set.has(a.icd10_code)||b.rate_per_100k-a.rate_per_100k),peak=conds.reduce((m,x)=>Math.max(m,x.rate_per_100k),1),odd=standout(city,median);
+  const conds=[...city.conditions].sort((a,b)=>set.has(b.icd10_code)-set.has(a.icd10_code)||b.rate_per_100k-a.rate_per_100k),peak=conds.reduce((m,x)=>Math.max(m,x.rate_per_100k),1),odd=standout(city,median),st=standing(city,all),far=n=>n===0?'At the global median':`${Math.abs(n)}% ${n>0?'above':'below'} global median`;
   const compare=()=>{const cat=CATS.map(k=>{const cs=[...ICD.values()].filter(m=>m.category===k.id).map(m=>m.code);return {...k,v:sum(city,cs),avg:d3.mean(all,c=>sum(c,cs))}}),max=d3.max(cat,k=>Math.max(k.v,k.avg))||1;
     return html`${odd&&html`<p style=${{marginBottom:18}}><span class="mute">Stands out for</span> <b>${odd.x.condition_name}</b>, ${times(odd.k)} times the middle city. <${Code} c=${odd.x.icd10_code} onPick=${onCode}/></p>`}
       <p class="mute small">Rate by category. The white tick marks the average of all cities.</p><div class="cats num">${cat.map(k=>html`<div key=${k.id}><div class="row"><span>${k.id}</span><b>${int(k.v)}</b></div><div class="bar"><i style=${{width:k.v/max*100+'%',background:k.color}}/><u style=${{left:`calc(${k.avg/max*100}% - 1px)`}}/></div></div>`)}</div>`};
@@ -695,7 +722,8 @@ function Side({city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,list,all,co
   const tier=scale.tier(v),shown=more?conds:conds.slice(0,5);
   return html`<aside class="side drawer" key="drawer" aria-label="${city.name} details"><div class="scrolly" ref=${ref}>
     <header><div><p class="lab">${city.region}</p><h2>${city.name}</h2><p class="mute">${city.country}, population ${short(city.population)}</p></div><button class="icon" aria-label="Close city details" title="Close (Esc)" onClick=${()=>onSel(null)}><${Icon} n="x"/></button></header>
-    <div class="actions"><button aria-pressed=${pinned} id="pin-city" onClick=${()=>onPin(city.id)}><${Icon} n=${pinned?'check':'thumb'}/>${pinned?'Pinned':'Pin to Compare'}</button><button id="share-city" onClick=${()=>onShare(city.id)}><${Icon} n="link"/>Copy Link</button><button id="brief-city" onClick=${()=>onBrief(city.id)}><${Icon} n="printer"/>Print Brief</button></div><hr/>
+    <div class="actions"><button aria-pressed=${pinned} id="pin-city" onClick=${()=>onPin(city.id)}><${Icon} n=${pinned?'check':'thumb'}/>${pinned?'Pinned':'Pin to Compare'}</button><button id="share-city" onClick=${()=>onShare(city.id)}><${Icon} n="link"/>Copy Link</button><button id="brief-city" onClick=${()=>onBrief(city.id)}><${Icon} n="printer"/>Print Brief</button></div>
+    <section class="versus" aria-label="Compared with the global median"><p class="lab">vs. Global Median</p><dl><div><dt>Overall disease burden</dt><dd>${far(st.pct)}</dd></div><div><dt>PM2.5</dt><dd>${st.airText}<small>${+city.pm25.toFixed(1)} vs. ${+st.air.toFixed(1)} µg/m³</small></dd></div></dl></section><hr/>
     <section class="lead"><p class="lab">${metric==='rate'?'Total rate per 100,000':'Estimated cases'}</p><p class="big">${show(v,metric)}</p><p class="mute small">${label}. <span class=${'tier'+(tier==='hi'?' hi':'')}>${TIER[tier]} burden</span>${rank?`, rank ${int(rank)} of ${int(list.length)}`:', outside this filter'}.${simOn?html` <b>Simulated projection.</b>`:''}</p></section><hr/>
     <div class="pair"><section><p class="lab">No. 1 diagnosis</p>${first?html`<p class="mid">${first.condition_name}</p><${Code} c=${first.icd10_code} onPick=${onCode} bare/>`:html`<p class="mid">None in this filter</p>`}</section>
       <section><p class="lab">Air quality, PM2.5</p><p class="mid"><span class="fig">${+city.pm25.toFixed(1)}</span> <small>µg/m³</small></p><span class="small ${air[2]==='a2'||air[2]==='a3'?'warn':'mute'}">${air[1]}</span></section></div>
@@ -704,6 +732,7 @@ function Side({city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,list,all,co
     <ul class="conds">${shown.map(x=>html`<li key=${x.icd10_code} class=${code===x.icd10_code?'on':''}><details><summary><span class="nm">${x.condition_name}</span><span class="cd">${x.icd10_code}</span><span class="fig">${int(x.rate_per_100k)}</span><i style=${{width:Math.max(.5,x.rate_per_100k/peak*100)+'%'}}/></summary>
       <dl><div><dt>${ICD.get(x.icd10_code).yearly?'Cases a year':'Cases'}</dt><dd class="fig">${short(x.cases_total)}</dd></div><div><dt>Daily change</dt><dd class="fig">${signed(x.daily_change_pct)}</dd></div></dl><p class="mute small">${x.icd10_chapter}. ${x.source}.</p><button class="link" onClick=${()=>onCode(x.icd10_code)}>Map this condition</button></details></li>`)}</ul>
     ${conds.length>5&&html`<button class="link more" id="all-conditions" aria-expanded=${more} onClick=${()=>setMore(!more)}>${more?'Show only the top five':`Show all ${conds.length} ICD-10 conditions`}</button>`}
+    <${F.Twins} city=${city} all=${all} onVisit=${onVisit}/>
     <${Fold} title="Trend" hint="${FIRST} to ${NOW}">${trend}<//>
     <${Fold} title="Compared with other cities" hint="By category">${compare}<//>
     <${Fold} title="City facts" hint="Cases, change, air">${()=>html`<dl class="facts"><div><dt>${metric==='rate'?'Estimated cases':'Rate per 100,000'}</dt><dd>${metric==='rate'?short(val(city,codes,'total')):int(sum(city,codes))}</dd></div><div><dt>Daily change</dt><dd>${signed(move(city,codes))}</dd></div><div><dt>Latitude</dt><dd>${city.lat.toFixed(2)}</dd></div><div><dt>Longitude</dt><dd>${city.lng.toFixed(2)}</dd></div></dl>
@@ -779,7 +808,7 @@ async function saveFile(filename,data,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3);return 'saved'}
 
 /* ---------- app ---------- */
-const S={Pick,times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,hydrate,record,flag,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
+const S={Pick,kmBetween,times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,hydrate,record,flag,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
 const F=makeFeatures(S);
 const VIEWS=[['globe','globe','Globe'],['analytics','chart','Analysis'],['rankings','list','Index']];
 const viewOf=()=>{const h=location.hash.slice(1);return VIEWS.some(v=>v[0]===h)?h:null},wantsCompare=()=>location.hash==='#compare';
@@ -846,6 +875,13 @@ function App({boot}){
   useEffect(()=>{if(!menu)return;const f=e=>{if(!e.target.closest?.('.toolbox'))setMenu(false)};document.addEventListener('pointerdown',f,true);return()=>document.removeEventListener('pointerdown',f,true)},[menu]);
   const startTour=()=>{setToast(null);setSel(null);setMenu(false);setPanel(null);scrollTo({top:0});setSugg(false);go('globe');requestAnimationFrame(()=>setTour(0))},npin=pins.filter(x=>all.some(c=>c.id===x)).length;
   const openCity=id=>{setSel(id);setPanel(p=>p==='sim'&&innerWidth>1100?p:null);go('globe');scrollTo({top:0,behavior:still?'auto':'smooth'})};
+  const visit=id=>{const c=all.find(c=>c.id===id);if(region!=='All'&&c?.region!==region)setRegion('All');if(q)setQ('');openCity(id)}; // opens a city even if the filters hid it
+  const wideBar=useWide(1600),[newsOff,setNewsOff]=useState(()=>{try{return sessionStorage.getItem('ghm-news-closed')==='1'}catch{return false}}),strip=NEWS.length>0&&!wideBar&&!newsOff;
+  useLayoutEffect(()=>{document.documentElement.classList.toggle('has-strip',strip)},[strip]);
+  const hideNews=()=>{setNewsOff(true);try{sessionStorage.setItem('ghm-news-closed','1')}catch{}};
+  const [finding,setFinding]=useState(false),myCity=async()=>{if(finding)return;setFinding(true);setMenu(false);setSugg(false);
+    try{const me=await whereAmI(),c=d3.least(all,c=>kmBetween(me,c)),km=kmBetween(me,c),miles=/^en-(US|GB)$/.test(navigator.language),far=miles?km*.6214:km;visit(c.id);setToast({msg:`Closest city: ${c.name}${far<1.5?'':`, about ${int(Math.round(far))} ${miles?'miles':'km'} away`}.`})}
+    catch(e){setToast({msg:WHERE_NOT[e?.code]||WHERE_NOT[2]})}finally{setFinding(false)}};
   const pickCode=c=>{setCode(c);if(c&&cat!=='All'&&ICD.get(c).category!==cat)setCat('All');setQ('');setSugg(false)};
   const enter=e=>{if(e.key==='Escape')setSugg(false);if(e.key==='Enter'){setSugg(false);if(byCity&&list[0])openCity(found.cities.find(id=>list.some(c=>c.id===id)));else if(qCodes)pickCode(qCodes[0])}};
   const pickCity=id=>{setSel(id);if(id&&innerWidth<=1100)setPanel(null)};
@@ -867,13 +903,13 @@ function App({boot}){
     <${Pick} id="metric" label="Metric" value=${metric} options=${plainList([['rate','Rate per 100k'],['total','Total cases']])} onChange=${setMetric}/>
     ${view==='globe'&&html`<${Pick} id="view-mode" label="View mode" value=${map} options=${plainList([['pins',webgl?'3D Pins':'Globe'],...(webgl?[['heat','3D Heatmap']]:[]),['flat','Flat Map']])} onChange=${setMap}/>`}
     ${simOn&&html`<span class="proj-on"><span class="lab">Projection</span><span class="fig">${short(gains.all)}</span> prevented<button class="link" aria-label="Return to baseline data" onClick=${()=>setSimOn(false)}>Turn off</button></span>`}
-    ${filtered&&html`<button class="link fclear" id="clear-filters" onClick=${clearAll}>Clear filters</button>`}</div></div>`;
+    ${filtered&&html`<button class="link fclear" id="clear-filters" onClick=${clearAll}>Clear filters</button>`}${NEWS.length>0&&wideBar&&!simOn&&html`<${Briefing}/>`}</div></div>`;
   const time=html`<${F.Timeline} ...${{year,playing,play}} setYear=${y=>{setPlaying(false);setYear(y)}}/>`;
   const item=(id,ic,name,about,fn,extra)=>html`<button key=${id} id=${id} role="menuitem" onClick=${()=>{setMenu(false);fn()}}><${Icon} n=${ic}/><span><b>${name}</b><small>${about}</small></span>${extra}</button>`;
   return html`<header class="top"><div class="brand"><h1>Global City Health Monitor</h1><span class="lab">Est. 2026 • ICD-10</span></div>
-      <div class=${'find'+(q?' on':'')} onBlur=${e=>{if(!e.currentTarget.contains(e.relatedTarget))setSugg(false)}}><${Icon} n="search"/><input class="in" id="city-search" type="search" autocomplete="off" placeholder="Search 2,000+ cities, diseases or ICD-10 codes" aria-label="Search by city, country, condition or ICD-10 code" value=${q} onFocus=${()=>setSugg(true)} onChange=${e=>{setQ(e.target.value);setSugg(true);if(code)setCode('')}} onKeyDown=${enter}/>
+      <div class="seek"><div class=${'find'+(q?' on':'')} onBlur=${e=>{if(!e.currentTarget.contains(e.relatedTarget))setSugg(false)}}><${Icon} n="search"/><input class="in" id="city-search" type="search" autocomplete="off" placeholder="Search 2,000+ cities, diseases or ICD-10 codes" aria-label="Search by city, country, condition or ICD-10 code" value=${q} onFocus=${()=>setSugg(true)} onChange=${e=>{setQ(e.target.value);setSugg(true);if(code)setCode('')}} onKeyDown=${enter}/>
           ${!q&&html`<kbd class="slash">/</kbd>`}${q&&html`<button class="clr" aria-label="Clear search" onClick=${()=>setQ('')}><${Icon} n="x"/></button>`}
-          ${sugg&&(found.codes.length>0||found.cities.length>0||miss)&&html`<div class="sugg">${miss&&html`<p class="mute">No city, condition or code matches “${q.trim()}”.</p>`}${found.codes.length>0&&html`<p class="lab">Conditions</p>${found.codes.slice(0,8).map(c=>html`<button key=${c} onClick=${()=>pickCode(c)}><span>${ICD.get(c).name}</span><span class="cd">${c}</span></button>`)}`}${found.cities.length>0&&html`<p class="lab">Cities</p>${found.cities.slice(0,8).map(id=>{const c=all.find(c=>c.id===id);return html`<button key=${id} onClick=${()=>{setQ('');setSugg(false);openCity(id)}}><span>${c.name}</span><span class="mute small">${c.country}</span></button>`})}`}</div>`}</div>
+          ${sugg&&(found.codes.length>0||found.cities.length>0||miss)&&html`<div class="sugg">${miss&&html`<p class="mute">No city, condition or code matches “${q.trim()}”.</p>`}${found.codes.length>0&&html`<p class="lab">Conditions</p>${found.codes.slice(0,8).map(c=>html`<button key=${c} onClick=${()=>pickCode(c)}><span>${ICD.get(c).name}</span><span class="cd">${c}</span></button>`)}`}${found.cities.length>0&&html`<p class="lab">Cities</p>${found.cities.slice(0,8).map(id=>{const c=all.find(c=>c.id===id);return html`<button key=${id} onClick=${()=>{setQ('');setSugg(false);openCity(id)}}><span>${c.name}</span><span class="mute small">${c.country}</span></button>`})}`}</div>`}</div><button class="mine" id="my-city" aria-label="My City" title="Find the city closest to you" aria-busy=${finding} onClick=${myCity}><${Icon} n="locate"/><span>${finding?'Finding…':'My City'}</span></button></div>
       <nav class="tabs" aria-label="Views">${VIEWS.map(([id,ic,n])=>html`<button key=${id} aria-current=${view===id?'page':undefined} id=${'nav-'+id} onClick=${()=>go(id)}>${n}</button>`)}
       <div class="toolbox" onBlur=${e=>{if(menu&&e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}><button id="tools-btn" aria-haspopup="menu" aria-expanded=${menu} onClick=${()=>setMenu(!menu)}>Tools</button>
         ${menu&&html`<div class="menu" role="menu">
@@ -885,13 +921,13 @@ function App({boot}){
           ${item('tour','play','Take a 30-Second Tour','See where everything is',startTour)}
           ${item('about-open','list','Methodology & Privacy','Where the figures come from',()=>openAbout())}
           <p>Last updated ${when(data.at)}</p></div>`}</div></nav></header>
-    ${filters}
+    ${filters}${strip&&html`<${Briefing} close=${hideNews}/>`}
     <main class=${view==='globe'?'':'page'}>
     ${view==='globe'?html`<div class="hero ${city?'open':''} ${panel==='sim'?'left':''}">
         <${Globe} ...${{cities:regional,all,pins,codes,metric,scale,sel,region,focus,label,map:webgl||map!=='heat'?map:'pins',cmd}} note=${codeNote} onReady=${setWebgl} onSel=${pickCity}/>
         <section class="stories" aria-label="Stories"><p class="lab">Start with a question</p><ul>${STORIES.map(t=>html`<li key=${t.id}><button id=${'story-'+t.id} aria-pressed=${telling?.id===t.id} onClick=${()=>tell(t)}>${t.name}</button></li>`)}</ul>
           ${telling&&!city?html`<div class="caption" role="status"><p>${story.text}</p>${telling.act&&html`<button class="link" onClick=${seeAir}>${telling.act}</button>`}</div>`:!list.length&&html`<div class="caption" role="status"><p>Nothing matches these filters.</p><button class="link" onClick=${clearAll}>Clear filters</button></div>`}</section>
-        ${city&&html`<${Side} ...${{city,list,all,codes,metric,scale,label,trendLabel,code,median}} updated=${data.at} year=${yearD} onShare=${share} onSel=${setSel} onCode=${pickCode} ...${{pins,onPin,simOn}} onBrief=${setBrief}/>`}
+        ${city&&html`<${Side} ...${{city,list,all,codes,metric,scale,label,trendLabel,code,median}} updated=${data.at} year=${yearD} onShare=${share} onSel=${setSel} onVisit=${visit} onCode=${pickCode} ...${{pins,onPin,simOn}} onBrief=${setBrief}/>`}
         <div class="base">${time}<button class="link peek" onClick=${()=>document.getElementById('glance').scrollIntoView({behavior:still?'auto':'smooth'})}>Key figures<${Icon} n="down"/></button><button class="link peek wideonly" id="about-link" onClick=${()=>openAbout()}>Methodology & Privacy</button></div>
       </div>
       <section class="page glance" id="glance">

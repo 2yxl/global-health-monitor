@@ -1,23 +1,47 @@
-"""Refresh data.js with the latest WHO tuberculosis figures.
+"""Refresh data.js with the latest WHO tuberculosis figures and the WHO and CDC headlines.
 
 Keep this file in the same folder as data.js. Needs only Python 3.9+.
+
+The two jobs are independent: if one fails, the other is still saved.
+  1. Tuberculosis: window.WHO_TB (and COUNTRY_ROWS, if TB_COLUMN is set), then window.BASELINE_AT.
+  2. Headlines: window.HEALTH_NEWS, from WHO's news and Disease Outbreak News services (JSON) and the CDC Newsroom RSS
+     feed. WHO's old RSS file still answers, but it stopped in 2020 and shows an old story with a new date.
+     If a source cannot be reached, its headlines from the last run stay.
 """
+import html
 import json
+import os
 import re
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+from urllib.parse import urlsplit
+
+# ---------- settings: tuberculosis ----------
 
 # Which number in each COUNTRY_ROWS row is TB incidence per 100,000 people?
 # Count from 0 (first number = 0). None = leave the rows alone and only
 # write the figures to window.WHO_TB.
+# (In data.js the order is TB, HIV, hepatitis B, hepatitis C, malaria, dengue, so TB is 0.)
 TB_COLUMN = None
 
 DATA_FILE = Path(__file__).resolve().parent / "data.js"
 WHO_URL = "https://ghoapi.azureedge.net/api/MDG_0000000020"
 MIN_COUNTRIES = 150  # fewer than this means the WHO response is incomplete
+
+# ---------- settings: headlines ----------
+WHO_NEWS, WHO_OUTBREAKS, CDC_NEWS = 3, 2, 3  # headlines from each source: 8 in all
+MAX_AGE_DAYS = 180  # older stories are not news
+START, END = "/* HEALTH_NEWS: written by daily_update.py */", "/* end of HEALTH_NEWS */"
+
+WHO_API = ("https://www.who.int/api/news/{kind}?sf_culture=en&$orderby=PublicationDateAndTime%20desc&$top=10"
+           "&$select=Title,ItemDefaultUrl,PublicationDateAndTime")
+CDC_RSS = "https://tools.cdc.gov/api/v2/resources/media/132608.rss"
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; GlobalHealthMonitor/1.0; +https://globalhealthmonitor.org)"}
 
 # WHO uses 3-letter country codes, data.js uses 2-letter ones (AFG -> AF).
 ISO3_TO_ISO2 = {code[:3]: code[3:] for code in """
@@ -46,6 +70,7 @@ ROW = re.compile(
 )
 
 
+# ---------- tuberculosis ----------
 def fetch_json(url, attempts=3):
     request = urllib.request.Request(url, headers={"User-Agent": "GlobalHealthMonitor/1.0"})
     for attempt in range(1, attempts + 1):
@@ -114,20 +139,136 @@ def set_variable(content, name, value):
     return content
 
 
-def main():
-    content = DATA_FILE.read_text(encoding="utf-8")
+# ---------- headlines ----------
+def get(url, method="GET"):
+    """The body and final address of a page."""
+    with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS, method=method), timeout=30) as r:
+        return r.read(), r.geturl()
+
+
+def official(url, source):
+    """True for a secure address on the agency's own site."""
+    parts, home = urlsplit(url), {"WHO": "who.int", "CDC": "cdc.gov"}.get(source, "?")
+    host = parts.hostname or ""
+    return parts.scheme == "https" and (host == home or host.endswith("." + home))
+
+
+def item(title, source, when, url):
+    """One headline, or None if a part is missing, too old, dated in the future or not on the agency's site."""
+    title = re.sub(r"\s+", " ", html.unescape(title or "")).strip()
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    if not title or not official(url, source) or not now - timedelta(days=MAX_AGE_DAYS) <= when <= now + timedelta(days=1):
+        return None
+    return {"title": title, "source": source, "date": when.astimezone(timezone.utc).date().isoformat(), "url": url}
+
+
+def who(kind, page, count):
+    rows, found = json.loads(get(WHO_API.format(kind=kind))[0])["value"], []
+    for r in rows:
+        when = datetime.fromisoformat(r["PublicationDateAndTime"][:19]).replace(tzinfo=timezone.utc)
+        found.append(item(r["Title"], "WHO", when, "https://www.who.int" + page + r["ItemDefaultUrl"]))
+    return [x for x in found if x][:count]
+
+
+def cdc(count):
+    found = []
+    for node in ET.fromstring(get(CDC_RSS)[0]).iter("item"):
+        try:
+            found.append(item(node.findtext("title"), "CDC", parsedate_to_datetime(node.findtext("pubDate")),
+                              (node.findtext("link") or "").strip().replace("http://", "https://", 1)))
+        except (TypeError, ValueError):
+            continue  # an entry without a readable date
+    found = sorted((x for x in found if x), key=lambda x: x["date"], reverse=True)[:count]
+    for x in found:  # the feed links to a forwarding address; use the article's own where possible
+        try:
+            final = get(x["url"], "HEAD")[1]
+            if official(final, "CDC"):
+                x["url"] = final
+        except Exception:
+            pass
+    return found
+
+
+def block_of(text):
+    return re.search(re.escape(START) + r".*?" + re.escape(END), text, re.S)
+
+
+def previous(text):
+    """The headlines written by the last run."""
+    try:
+        found = re.search(r"window\.HEALTH_NEWS\s*=\s*(\[.*\]);", block_of(text).group(0), re.S)
+        return [x for x in json.loads(found.group(1)) if official(x["url"], x["source"])]
+    except Exception:
+        return []
+
+
+def collect(old):
+    """The newest headlines, and whether any source could be read."""
+    news, reached = [], False
+    for source, jobs in (("WHO", [lambda: who("newsitems", "/news/item", WHO_NEWS),
+                                  lambda: who("diseaseoutbreaknews", "/emergencies/disease-outbreak-news/item", WHO_OUTBREAKS)]),
+                         ("CDC", [lambda: cdc(CDC_NEWS)])):
+        fresh = []
+        for job in jobs:
+            try:
+                fresh += job()
+                reached = True
+            except Exception as e:  # one broken source must not stop the other
+                print(f"{source}: could not be read ({type(e).__name__}: {e})")
+        print(f"{source}: {len(fresh)} headlines" if fresh else f"{source}: keeping the headlines from the last run")
+        news += fresh or [x for x in old if x["source"] == source]
+    unique = {x["url"]: x for x in news}
+    return sorted(unique.values(), key=lambda x: x["date"], reverse=True), reached
+
+
+def update_news(content):
+    news, reached = collect(previous(content))
+    rows = ",\n".join("  " + json.dumps(x, ensure_ascii=False).replace("\u2028", " ").replace("\u2029", " ").replace("</", "<\\/")
+                      for x in news)
+    block = START + "\nwindow.HEALTH_NEWS = [" + ("\n" + rows + "\n" if rows else "") + "];\n" + END
+    old = block_of(content)
+    if old:
+        content = content[:old.start()] + block + content[old.end():]
+    else:
+        content = content.rstrip() + "\n\n" + block + "\n"
+    print(f"data.js will hold {len(news)} headlines.")
+    return content, reached
+
+
+def update_tb(content):
     tb = latest_tb_by_country(fetch_json(WHO_URL))
     print(f"Loaded WHO TB figures for {len(tb)} countries.")
-
     if TB_COLUMN is not None:
         content = update_rows(content, tb)
     content = set_variable(content, "WHO_TB", tb)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    content = set_variable(content, "BASELINE_AT", now)
+    return set_variable(content, "BASELINE_AT", now)
 
-    # Reached only if everything above worked, so a failure never alters data.js.
-    DATA_FILE.write_text(content, encoding="utf-8")
-    print(f"Updated {DATA_FILE.name} at {now}")
+
+def main():
+    raw = DATA_FILE.read_bytes().decode("utf-8")
+    content = raw.replace("\r\n", "\n")
+    tb_ok = True
+    try:
+        content = update_tb(content)
+    except Exception as error:  # nothing of this half is kept, and the headlines still run
+        tb_ok = False
+        print(f"WARNING: tuberculosis figures not updated: {error}")
+    content, news_ok = update_news(content)
+    if not tb_ok and not news_ok:
+        raise RuntimeError("no source could be read; data.js was left alone")
+
+    if "\r\n" in raw:  # keep Windows line endings if the file has them
+        content = content.replace("\n", "\r\n")
+    if content == raw:
+        print("Nothing new; data.js is unchanged.")
+        return
+    draft = DATA_FILE.with_name("data.js.tmp")  # swapped in at the end, so data.js is never half written
+    draft.write_bytes(content.encode("utf-8"))
+    os.replace(draft, DATA_FILE)
+    print(f"Updated {DATA_FILE.name}")
 
 
 if __name__ == "__main__":
