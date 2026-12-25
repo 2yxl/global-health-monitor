@@ -1,34 +1,21 @@
-name: Update health data
-
+# Every morning: fetch the WHO figures and the headlines, save them in data.js, and let Render publish the change.
+name: Daily health headlines
 on:
   schedule:
-    - cron: "17 3 * * *" # every night at 03:17 UTC
-  workflow_dispatch: # adds a "Run workflow" button
-
+    - cron: '17 10 * * *' # 10:17 UTC, which is 2:17 or 3:17 am in California
+  workflow_dispatch: # adds a "Run workflow" button on GitHub
 permissions:
   contents: write
-
-concurrency:
-  group: update-data
-
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Update data.js
-        run: python3 daily_update.py
-
-      - name: Commit and push
+      - uses: actions/checkout@v4
+      - run: python3 daily_update.py
+      - name: Save the change, if there is one
         run: |
-          if git diff --quiet -- data.js; then
-            echo "No changes"
-            exit 0
-          fi
+          git diff --quiet -- data.js && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.js
-          git commit -m "Update health data"
+          git commit -m "Daily health headlines" -- data.js
           git push
