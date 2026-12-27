@@ -226,7 +226,7 @@ const Seg=({id,label,value,options,onChange})=>html`<div class="seg" id=${id} ro
 let WORLD=null;const worldReady=fetch('world.json').then(r=>r.json()).then(w=>{WORLD={land:topojson.feature(w,w.objects.land),countries:topojson.feature(w,w.objects.countries).features,borders:topojson.mesh(w,w.objects.countries,(a,b)=>a!==b)}}).catch(()=>{});
 const asideW=w=>w>1100?300:0; // the flat map keeps clear of the story list and legend
 const BLEED=innerWidth<=820?196:184; // the canvas reaches half of this past the free area above and below, so the Earth runs behind the controls while its middle stays put
-const baseOf=(flat,w,h)=>flat?Math.min((w-32-asideW(w))/5.5,(h-BLEED-48)/2.7):Math.min(w*.92,(h-BLEED)*.88)/2;
+const baseOf=(flat,w,h)=>flat?Math.min((w-32-asideW(w))/5.5,(h-BLEED-16)/2.7):Math.min(w*.94,(h-BLEED)*.97)/2;
 /* ---------- 3D satellite Earth (globe.gl) ----------
    One WebGL globe is kept for the whole visit and moved in and out of the page, so changing views never leaks a context. */
 const IMG='https://unpkg.com/three-globe@2.45.7/example/img/',NEAREST=104,FARTHEST=480,ALT_MAX=FARTHEST/100-1; // how close and how far the camera may go, from the middle of an Earth 100 wide
@@ -452,7 +452,7 @@ function earth(){
 }
 // the camera height at which the whole Earth fits the box: this is zoom level 1
 const unit=(lat,lng)=>{const a=lat*Math.PI/180,o=lng*Math.PI/180,c=Math.cos(a);return [c*Math.cos(o),c*Math.sin(o),Math.sin(a)]};
-const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(w*.92,(h-BLEED)*.88)/h;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
+const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(w*.94,(h-BLEED)*.97)/h;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
 
 /* ----- dragging: the globe follows the hand closely, then glides on when let go. Times in milliseconds, the same at 60 and 120 frames per second ----- */
 const HOLD=30,GLIDE=still?1:220,WHEEL=70,share=(ms,time)=>1-Math.exp(-Math.min(ms,100)/time);
