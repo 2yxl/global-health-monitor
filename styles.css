@@ -310,3 +310,15 @@ background:linear-gradient(#fff,#fff) 50% 50%/3px 3px,linear-gradient(#fff,#fff)
 .welcome b{font-weight:600}
 @media(max-width:820px){.legend .says{display:none}}
 @media(max-height:790px){.legend .says{display:none}}
+
+/* ---------- flat map: paper, not space ---------- */
+.hero.paper{background:#f8fafc}
+/* ---------- analysis in plain words ---------- */
+.insights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.insights>h2{grid-column:1/-1;font-size:22px}
+.insights>div{padding:22px 24px 24px;border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:2px!important;background:var(--panel)}
+.insights .over{font:600 12px/1.4 var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}.find-big{margin:8px 0 10px;font:500 28px/1.2 var(--serif);letter-spacing:-.01em;text-wrap:balance}.say{max-width:52ch;font-size:15px;line-height:1.55;color:#334155}.say b{color:var(--ink)}
+.box h2{font-size:27px}.box .answer{margin:10px 0 0;max-width:62ch;font-size:17px;line-height:1.5;color:var(--ink)}.box .answer+.small{margin-top:8px;max-width:78ch}.box>header{margin-bottom:26px}
+.ylab{margin:0 0 6px;font-size:12px;color:#334155}.plainly{margin:4px 0 6px;font-weight:600;color:var(--accent)}
+.view .charts,.insights,.view{gap:20px}
+@media(max-width:1000px){.insights{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.insights>div{padding:18px}.find-big{font-size:24px}.box h2{font-size:23px}.box .answer{font-size:16px}}

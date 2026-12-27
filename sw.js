@@ -1,7 +1,7 @@
 // Global City Health & Disease Monitor: service worker
 // Your own files are network-first: always fresh online, last saved copy offline.
 // Pinned library versions and globe pictures never change, so they are cache-first.
-const VERSION = 'v17'; // change this to clear every visitor's saved copy
+const VERSION = 'v18'; // change this to clear every visitor's saved copy
 const CACHE = 'ghm-' + VERSION;
 
 const CORE = [
