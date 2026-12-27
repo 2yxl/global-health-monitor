@@ -140,6 +140,7 @@
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
 <script src="https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js"></script>
 <script src="data.js"></script>
+<script src="features.js"></script>
 <script>
 // Gives each shared address (?city=... or ?icd=...) its own title, description and canonical link for search engines.
 // The canonical tag is written here, once, because a fixed one in <head> would tell Google that every city page is the homepage.
@@ -169,8 +170,9 @@
       const row = ICD_ROWS.split('\n').map(l => l.split('|')).find(r => r[0] === code || r[1] === code);
       if (row) {
         url = site + '?icd=' + row[0];
-        title = row[2] + ' (ICD-10 ' + row[0] + ') by city';
-        text = 'See which of 2,000+ world cities have the highest modeled rates of ' + row[2] + ', ICD-10 code ' + row[0] + ', on a 3D globe.';
+        const name = (window.PLAIN_NAMES || {})[row[0]] || row[2]; // the everyday name
+        title = name + ' (ICD-10 ' + row[0] + ') by city';
+        text = 'See which of 2,000+ world cities have the highest modeled rates of ' + name + ', ICD-10 code ' + row[0] + ', on a 3D globe.';
       }
     }
   } catch (err) { /* keep the homepage details */ }
@@ -185,7 +187,6 @@
   }
 })();
 </script>
-<script src="features.js"></script>
 <script src="app.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
