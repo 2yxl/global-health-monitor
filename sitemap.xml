@@ -6,7 +6,26 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://globalhealthmonitor.org/guides.html</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://globalhealthmonitor.org/about.html</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://globalhealthmonitor.org/contact.html</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://globalhealthmonitor.org/privacy.html</loc>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>

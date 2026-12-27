@@ -34,6 +34,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
 <link rel="stylesheet" href="styles.css">
+<noscript><style>#boot{display:none}</style></noscript>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -113,8 +114,27 @@
 }
 </script>
 </head><body>
-<div id="root"><header class="top"><div class="brand"><h1>Global City Health Monitor</h1><span class="lab">Est. 2026 • ICD-10</span></div></header>
-<div id="boot" role="status">Loading the globe and charts</div></div>
+<!-- Everything inside #root is plain HTML that search engines and visitors without JavaScript can read. When app.js starts, it draws the
+     app in its place, keeps the links and shows the "about-monitor" section again under the globe. -->
+<div id="root"><header class="top flat"><div class="brand"><h1><img class="mark" src="/icon.svg" alt="" width="34" height="34">Global City Health Monitor</h1></div>
+<nav class="tabs" aria-label="Main"><a href="/">Globe</a><a href="/#analytics">Analysis</a><a href="/#rankings">Rankings</a><a href="/guides.html">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></nav></header>
+<div id="boot" role="status">Loading the globe and charts</div>
+<noscript><p class="nojs">The interactive globe needs JavaScript. You can read about the project below, and the <a href="/guides.html">health guides</a> work without it.</p></noscript>
+<section id="about-monitor" class="intro-block" aria-labelledby="about-monitor-title">
+<h2 id="about-monitor-title">What Is the Global City Health &amp; Disease Monitor?</h2>
+<div>
+<p>It is a free, interactive atlas of health in more than 12,000 cities. It covers 22 common conditions, from high blood pressure, asthma and type 2 diabetes to tuberculosis, malaria and depression. Each has its everyday name and its ICD-10 code, the label that doctors and researchers use.</p>
+<p>Search for a city to see its most common conditions, its typical air quality (PM2.5) and how it compares with the rest of the world. You can switch between a heatmap, pins and a flat map, move through the years 2015 to 2026, put cities side by side, or download a ranked table.</p>
+<p>All disease rates are modeled estimates made for education. They follow broad regional and national patterns and are not official counts or medical advice. <a href="/about.html">Read how the figures are made</a>.</p>
+</div>
+<div><h3>Start with a guide</h3><ul>
+<li><a href="/guides.html#icd-10">Understanding ICD-10 codes</a>: how one short label lets the whole world count the same disease</li>
+<li><a href="/guides.html#pm25">Air quality and your lungs</a>: what PM2.5 is, and what counts as clean</li>
+<li><a href="/guides.html#rates">Why rates use 100,000 residents</a>: the fair way to compare a big city with a small one</li>
+</ul></div>
+</section>
+<footer><nav class="sitelinks" aria-label="Site pages"><a href="/">Globe</a><a href="/guides.html">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></nav>
+<p class="stamp">Modeled estimates for education. Not official statistics and not medical advice.</p></footer></div>
 <!-- ==================== BOTTOM BAR ====================
      app.js slides this bar in 1.2 seconds after the page has loaded. Until a real ad fills it, visitors see the "Support & Sponsor" line.
      To fill it with an AdSense unit, paste your Publisher ID in data-ad-client and the unit's number in data-ad-slot.

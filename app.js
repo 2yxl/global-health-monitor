@@ -856,7 +856,7 @@ function gist(city,all){
   return html`${city.name} has ${near?html`a <${Hint} k="burden">disease burden<//> close to the middle`:html`a ${below>50?'higher':'lower'} <${Hint} k="burden">disease burden<//> than ${Math.max(1,Math.min(99,below>50?below:100-below))}%`} of the cities tracked here, with ${words}${!words?'':up&&city.pm25<=5||down&&city.pm25>15?' but ':' and '}${air}.`}
 
 /* ---------- methodology and privacy ---------- */
-const CONTACT='victorzong2@gmail.com'; // shown publicly in the Methodology & Privacy drawer
+const CONTACT='contact@globalhealthmonitor.org'; // shown publicly in the Methodology & Privacy drawer
 const ABOUT=['methodology','privacy','sponsor'],aboutOf=()=>{const h=location.hash.slice(1);return ABOUT.includes(h)?h:null};
 const Out=({to,children})=>html`<a href=${to} target="_blank" rel="noopener">${children}</a>`,Mail=()=>html`<a href=${'mailto:'+CONTACT}>${CONTACT}</a>`;
 function About({at,updated}){
@@ -868,10 +868,10 @@ function About({at,updated}){
       <p>Rates are crude, for all ages, per 100,000 residents. Earlier years are back-casts that apply one yearly growth rate per region and category; they are not records. PM2.5 values are approximate annual means, not monitor readings.</p></section>
     <section><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><${Out} to=${u}>${n}<//>: ${d}</li>`)}</ul>
       <p>None of them has reviewed or endorsed this site. City names, positions and populations come mostly from <${Out} to="https://www.geonames.org">GeoNames<//> (CC BY 4.0).</p></section>
-    ${NEWS.length>0&&html`<section><h3>Daily briefing</h3><p>The headlines are collected once a day from the public news services of WHO and CDC, and each links to the original. They are separate from the modeled rates. Neither agency is connected with this site.</p></section>`}
+    ${NEWS.length>0&&html`<section><h3>Daily briefing</h3><p>The headlines are collected once a day from the public news services of WHO, CDC and NIH, and each links to the original. They are separate from the modeled rates. None of these agencies is connected with this site.</p></section>`}
     <section><h3>What not to use it for</h3><p>This is an educational tool. Please do not use it for diagnosis, treatment, coding, billing or policy decisions. For official figures, go to the organizations above. For a health concern, talk with a clinician.</p></section>
     <section id="about-privacy"><h3>Privacy</h3>
-      <p><b>What you give us.</b> There are no accounts or forms. Searches and filters stay in your browser, though a filtered view or an open city shows in the page address, so it is shared if you send the link.</p>
+      <p><b>What you give us.</b> There are no accounts. Searches and filters stay in your browser, though a filtered view or an open city shows in the page address, so it is shared if you send the link.</p>
       <p><b>Your location.</b> It is read only when you press My City and your browser asks you first. Your browser uses it to find the closest city in our list. The coordinates are not sent to us or saved.</p>
       <p><b>What your browser keeps.</b> Your pinned cities, saved views, and a copy of the site for offline use. If you close the ad bar, that is remembered until you close the tab. You can clear all of it in your browser settings.</p>
       <p><b>Analytics.</b> <${Out} to="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics<//> counts visits and measures page speed. Cloudflare says that it does this without cookies and without fingerprinting visitors.</p>
@@ -884,7 +884,7 @@ function About({at,updated}){
       <p>You can turn off personalized ads in <${Out} to="https://www.google.com/settings/ads">Google Ads Settings<//>, or for many other companies at <${Out} to="https://www.aboutads.info/choices/">aboutads.info<//>. See also <${Out} to="https://policies.google.com/technologies/partner-sites">how Google uses data from sites that use its services<//>.</p>
       <p>Advertisers have no say in the figures shown here.</p></section>
     <section id="about-sponsor"><h3>Support and sponsorship</h3><p>The monitor is free to use. Ads and sponsors help pay for hosting and map images.${CONTACT?html` To sponsor it, write to <${Mail}/>.`:' Details for sponsors will be posted here.'}</p></section>
-    <section><p class="mute small">${CONTACT&&html`Questions about this page or your privacy: <${Mail}/>. `}Privacy text effective December 24, 2026, also <a href="/privacy.html">on a page of its own</a>. Data last updated ${when(updated)}.</p></section></div>`}
+    <section><p class="mute small">${CONTACT&&html`Questions about this page or your privacy: <${Mail}/>. `}Privacy text effective December 27, 2026. The <a href="/privacy.html">full privacy policy</a> and <a href="/about.html">more about the project</a> have pages of their own. Data last updated ${when(updated)}.</p></section></div>`}
 
 /* ---------- side panel and drawer ---------- */
 const PinBtn=({id,name,pins,onPin})=>{const on=pins.includes(id);return html`<button class="icon pinb" aria-pressed=${on} aria-label=${on?`Unpin ${name}`:`Pin ${name} to compare`} title=${on?'Pinned to Compare':'Pin to Compare'} onClick=${e=>{e.stopPropagation();onPin(id)}}><${Icon} n=${on?'check':'thumb'}/></button>`};
@@ -1022,6 +1022,10 @@ async function saveFile(filename,data,type){
 /* ---------- app ---------- */
 const S={inWords,axisWords,round2,low,City,rate,solo,Hint,Pick,kmBetween,times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
 const F=makeFeatures(S);
+/* the plain pages of the site, and the introduction written in index.html, which moves under the globe once the app has drawn */
+const PAGES=[['/guides.html','Guides'],['/about.html','About'],['/contact.html','Contact'],['/privacy.html','Privacy']];
+const INTRO=document.getElementById('about-monitor');
+function Intro(){const ref=useRef();useLayoutEffect(()=>{ref.current.append(INTRO);return()=>INTRO.remove()},[]);return html`<div ref=${ref}/>`}
 const VIEWS=[['globe','globe','Globe'],['analytics','chart','Analysis'],['rankings','list','Rankings']];
 const viewOf=()=>{const h=location.hash.slice(1);return VIEWS.some(v=>v[0]===h)?h:null},wantsCompare=()=>location.hash==='#compare';
 // how the long menus are divided
@@ -1137,7 +1141,7 @@ function App({boot}){
           ${!q&&html`<kbd class="slash">/</kbd>`}${q&&html`<button class="clr" aria-label="Clear search" onClick=${()=>setQ('')}><${Icon} n="x"/></button>`}
           ${sugg&&(found.codes.length>0||found.cities.length>0||miss)&&html`<div class="sugg">${miss&&html`<p class="mute">No city, condition or code matches “${q.trim()}”.</p>`}${found.codes.length>0&&html`<p class="lab">Conditions</p>${found.codes.slice(0,8).map(c=>html`<button key=${c} onClick=${()=>pickCode(c)}><span>${ICD.get(c).name}${ICD.get(c).formal!==ICD.get(c).name&&html` <small class="mute">${ICD.get(c).formal}</small>`}</span><span class="cd">${c}</span></button>`)}`}${found.cities.length>0&&html`<p class="lab">Cities</p>${found.cities.slice(0,8).map(id=>{const c=all.find(c=>c.id===id);return html`<button key=${id} onClick=${()=>{setQ('');setSugg(false);openCity(id)}}><span>${c.name}</span><span class="mute small">${c.country}</span></button>`})}`}</div>`}</div><button class="mine" id="my-city" aria-label="My City" title="Find the city closest to you" aria-busy=${finding} onClick=${myCity}><${Icon} n="locate"/><span>${finding?'Finding…':'My City'}</span></button></div>
       <nav class="tabs" aria-label="Views">${VIEWS.map(([id,ic,n])=>html`<button key=${id} aria-current=${view===id?'page':undefined} id=${'nav-'+id} onClick=${()=>go(id)}>${n}</button>`)}
-      <div class="toolbox" onBlur=${e=>{if(menu&&e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}><button id="tools-btn" aria-haspopup="menu" aria-expanded=${menu} onClick=${()=>setMenu(!menu)}>Tools</button>
+      <div class="toolbox" onBlur=${e=>{if(menu&&e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}><button id="tools-btn" aria-haspopup="menu" aria-expanded=${menu} onClick=${()=>setMenu(!menu)}>Tools<span class="slim"> & More</span></button>
         ${menu&&html`<div class="menu" role="menu">
           <p class="lab">Three tools to try</p>
           ${item('nav-compare','columns','Compare Cities',`See up to 4 cities side by side. ${npin} picked now.`,()=>openPanel('compare'),0,'card')}
@@ -1146,7 +1150,8 @@ function App({boot}){
           ${item('share','link','Copy Share Link','To exactly what you see now',()=>share())}
           ${item('tour','play','Take a 30-Second Tour','See where everything is',startTour)}
           ${item('about-open','list','Methodology & Privacy','Where the figures come from',()=>openAbout())}
-          <p>Last updated ${when(data.at)}</p></div>`}</div></nav></header>
+          <div class="menulinks slim">${PAGES.map(([u,n])=>html`<a key=${u} role="menuitem" href=${u}>${n}</a>`)}</div>
+          <p>Last updated ${when(data.at)}</p></div>`}</div>${PAGES.map(([u,n])=>html`<a key=${u} class="wide" href=${u}>${n}</a>`)}</nav></header>
     ${filters}${strip&&html`<${Briefing} close=${hideNews}/>`}
     <main class=${view==='globe'?'':'page'}>
     ${view==='globe'?html`<div class="hero ${map==='flat'?'paper':''} ${city?'open':''} ${panel==='sim'?'left':''}">
@@ -1159,7 +1164,7 @@ function App({boot}){
       </div>
       <section class="page glance" id="glance">
         <dl class="kpis"><div><dt>Cities shown</dt><dd>${int(list.length)}<small>of ${int(all.length)}</small></dd></div><div><dt><${Hint} k="people">Residents covered<//></dt><dd>${short(pop)}</dd></div><div><dt><${Hint} k="cases">Estimated cases<//></dt><dd>${short(cases)}</dd></div><div><dt><${Hint} k=${helpFor("rate",codes)}>Average rate per 100,000<//></dt><dd>${pop?int(cases/pop*1e5):'–'}<small>weighted</small></dd></div></dl>
-        <${TopList} ...${{list,codes,metric,scale,label,pins,onPin}} onSel=${openCity}/></section>`
+        <${TopList} ...${{list,codes,metric,scale,label,pins,onPin}} onSel=${openCity}/></section>${INTRO&&html`<${Intro}/>`}`
     :html`${time}${code&&html`<p class="mute small codenote">${codeNote}</p>`}`}
     ${view==='analytics'&&(!list.length?html`<div class="view"><${NoMatch} ...${nomatch}/></div>`:html`<${Analytics} ...${{all,list,regional,codes,cat,code,label,metric}} year=${yearD} onOpen=${openCity} onCode=${pickCode}/>`)}
     ${view==='rankings'&&html`<${Table} ...${{list,codes,metric,label,nomatch,pins,onPin}} onExport=${exportList} onOpen=${openCity} onCode=${pickCode}/>`}</main>
@@ -1167,11 +1172,11 @@ function App({boot}){
     ${panel==='compare'&&html`<${F.Slide} id="compare-panel" wide scrim title="Compare Cities" about="See how cities differ, in plain numbers." close=${()=>setPanel(null)}>${tabs}<${F.Compare} ...${{all,pins,setPins,cat,codes,label,trendLabel,metric,data,simOn}} year=${yearD} onOpen=${openCity} onCode=${pickCode}/><//>`}
     ${panel==='views'&&html`<${F.Slide} id="views-panel" scrim title="Saved Views" about="Come back to what you were looking at in one click." close=${()=>setPanel(null)}>${tabs}<${F.Views} ...${{saved,setSaved,suggest}} current=${{cat,code,region,metric,q,year}} apply=${v=>{applyView(v);setPanel(null)}}/><//>`}
     ${panel==='about'&&html`<${F.Slide} id="about-panel" scrim title="Methodology & Privacy" about="How the figures are made, and what happens to your data." close=${()=>setPanel(null)}><${About} at=${about} updated=${data.at}/><//>`}
-    <footer><div><div><h3>Medical data disclaimer</h3><p>The built-in figures are modeled estimates made for this prototype. They follow broad national and regional patterns; they are not official city counts and were not taken from the databases of the organizations listed here. Please do not use them for diagnosis, treatment, coding, billing or policy decisions. For a health concern, talk with a clinician.</p>
+    <footer><nav class="sitelinks" aria-label="Site pages"><a href="/">Globe</a>${PAGES.map(([u,n])=>html`<a key=${u} href=${u}>${n}</a>`)}</nav><div><div><h3>Medical data disclaimer</h3><p>The built-in figures are modeled estimates made for this prototype. They follow broad national and regional patterns; they are not official city counts and were not taken from the databases of the organizations listed here. Please do not use them for diagnosis, treatment, coding, billing or policy decisions. For a health concern, talk with a clinician.</p>
       <p>Codes follow ICD-10-CM, with the WHO edition’s form shown where it differs, and chapters follow the WHO edition. Rates are crude, for all ages. A person with two conditions counts in both, so totals are diagnoses rather than people. Influenza, pneumonia, tuberculosis, malaria, dengue and gastroenteritis are episodes per year that reach medical care. Urban boundaries differ between cities.</p>
       <p>Most city names, positions and populations come from <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0). Their disease rates and air quality are modeled from nearby cities and the country’s pattern.</p>
       <p>Earlier years on the timeline are not records. They apply one yearly growth rate per region and category to the current rates, at today’s population. PM2.5 values are approximate recent annual means, not monitor readings, and stay the same on the timeline.</p></div>
-      <div><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><a href=${u} target="_blank" rel="noopener">${n}</a>: ${d}</li>`)}</ul></div></div><p class="stamp" id="stamp">Last updated ${when(data.at)}. <button class="link" id="about-foot" onClick=${()=>openAbout()}>Methodology & Privacy</button> <a href="/privacy.html">Privacy Policy</a></p></footer>
+      <div><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><a href=${u} target="_blank" rel="noopener">${n}</a>: ${d}</li>`)}</ul></div></div><p class="stamp" id="stamp">Last updated ${when(data.at)}. <button class="link" id="about-foot" onClick=${()=>openAbout()}>Methodology & Privacy</button></p></footer>
     <${F.Brief} city=${brief&&all.find(c=>c.id===brief)||null} data=${data} simOn=${simOn} year=${yearD} url=${SITE+'/'+linkOf({city:slugs.get(brief),year})} close=${()=>setBrief(null)} saveFile=${saveFile}/>
     ${tour>=0&&html`<${F.Tour} step=${tour} setStep=${setTour}/>`}
     ${toast&&html`<div class="toast" role="status">${toast.link&&html`<${Icon} n="check"/>`}<span>${toast.msg}</span>${toast.act&&html`<button onClick=${()=>{const f=toast.act[1];setToast(null);f()}}>${toast.act[0]}</button>`}</div>`}`;
