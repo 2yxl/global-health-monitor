@@ -219,6 +219,9 @@ function Pick({id,label,value,options,onChange,on,title,find}){
       <div ref=${list} class="opts" id=${id+'-list'} role="listbox" aria-label=${label}>${groups.map((g,i)=>g.g?.trim()?html`<div key=${g.g} role="group" aria-label=${g.g}><p aria-hidden="true">${g.g}</p>${g.items.map(row)}</div>`:html`<div key=${'x'+i} role="presentation">${g.items.map(row)}</div>`)}${!rows.length&&html`<p>No match</p>`}${find&&rows.length===MOST&&html`<p>Type to narrow the list</p>`}</div></div>`,document.body)}`;
 }
 
+// a few choices side by side in one box, like a toolbar
+const Seg=({id,label,value,options,onChange})=>html`<div class="seg" id=${id} role="group" aria-label=${label} data-value=${value}>${options.map(([v,t])=>html`<button key=${v} type="button" data-v=${v} aria-pressed=${v===value} onClick=${()=>v!==value&&onChange(v)}>${t}</button>`)}</div>`;
+
 /* ---------- globe ---------- */
 let WORLD=null;const worldReady=fetch('world.json').then(r=>r.json()).then(w=>{WORLD={land:topojson.feature(w,w.objects.land),countries:topojson.feature(w,w.objects.countries).features,borders:topojson.mesh(w,w.objects.countries,(a,b)=>a!==b)}}).catch(()=>{});
 const asideW=w=>w>1100?300:0; // the flat map keeps clear of the story list and legend
@@ -424,7 +427,7 @@ function earth(){
   if(EARTH!==null)return EARTH;
   try{
     if(!GlobeGL)throw Error('globe.gl did not load');
-    const el=document.createElement('div');el.style.cssText='position:absolute;inset:0;border-radius:16px;overflow:hidden';
+    const el=document.createElement('div');el.style.cssText='position:absolute;inset:0;overflow:hidden';
     const g=new GlobeGL(el,{animateIn:false,waitForGlobeReady:false});
     g.bumpImageUrl(IMG+'earth-topology.png').backgroundColor('#0b1120')
       .showAtmosphere(true)
@@ -462,11 +465,11 @@ let LASTCMD=null; // the last story instruction the globe carried out
 function landNames(){return WORLD.countries.filter(f=>f.properties.name!=='Antarctica').map(f=>{const parts=f.geometry.type==='MultiPolygon'?f.geometry.coordinates.map(c=>({type:'Polygon',coordinates:c})):[f.geometry],main=d3.greatest(parts,d3.geoArea),[lng,lat]=d3.geoCentroid(main);return {name:ATLAS[f.properties.name]||f.properties.name,lat,lng,u:unit(lat,lng),size:d3.geoArea(main)}}).filter(o=>Number.isFinite(o.lat+o.lng)).sort((a,b)=>b.size-a.size)}
 const TONES=d3.range(21).map(i=>{const o=d3.rgb(HEAT(i/20)),rgb=[linear(o.r/255),linear(o.g/255),linear(o.b/255)];return {css:o.formatRgb(),rgb:[...rgb,1],dim:[...rgb,.3]}});
 
-function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,map,cmd,onReady,note}){
+function Globe({night,setNight,cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,map,cmd,onReady,note}){
   const cv=useRef(),host=useRef(),st=useRef({rot:[-20,-18],k:1,pan:0,hover:null,grow:new Map(),pts:[],goal:null,step:1}).current;
   const flatMap=map==='flat',[tiled,setTiled]=useState(false),[spin,setSpin]=useState(!still),[tip,setTip]=useState(null);
   const E=useMemo(earth,[]),is3d=!flatMap&&!!E,heat=is3d&&map==='heat',pool=all||cities;
-  const infectious=spreads(codes),[night,setNight]=useState(()=>!!E&&E.night),[arcs,setArcs]=useState(infectious);
+  const infectious=spreads(codes),[arcs,setArcs]=useState(infectious);
   if(st.flat!==flatMap){if(st.flat!=null){st.fly=null;st.pts=[];st.k=1;st.pan=0;st.rot=flatMap?[-11,-18]:[-20,-18]}st.flat=flatMap}
   const isDraggingRef=useRef(false),altRef=useRef(null),wheelRef=useRef({left:0,x:0,y:0}),speedRef=useRef({theta:0,phi:0});
   const p=useRef();p.current={tip,cities,codes,metric,scale,sel,pins,pool,flatMap,spin,focus,is3d,heat};
@@ -696,7 +699,7 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
       st.fly=null;st.rot=[st.rot[0]+m[0]/st.k,Math.max(-85,Math.min(85,st.rot[1]+m[1]/st.k))];if(flatMap)st.pan-=m[1]*4;kick()}
     else if(e.key==='+'||e.key==='=')zoom(1.25);else if(e.key==='-')zoom(.8)};
   const tc=tip&&cities.find(c=>c.id===tip.id),top=tc&&topOf(tc,codes);
-  const tool=(n,name,fn,pressed)=>html`<button class="icon" id=${pressed==null?undefined:n==='route'?'arcs-toggle':'night-toggle'} aria-label=${name} title=${name} aria-pressed=${pressed} onClick=${fn}><${Icon} n=${n}/></button>`;
+  const tool=(n,name,fn,pressed)=>html`<button id=${pressed==null?undefined:n==='route'?'arcs-toggle':'night-toggle'} class=${n==='sun'||n==='moon'?'icon small-only':'icon'} aria-label=${name} title=${name} aria-pressed=${pressed} onClick=${fn}><${Icon} n=${n}/></button>`;
   return html`<section class="stage" aria-label="City map"><div class="world">
     ${is3d&&html`<div ref=${host} id="globe-3d" style=${{position:'absolute',inset:0}} onPointerDown=${down3} onPointerMove=${move3} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave}/>`}
     <canvas ref=${cv} id="globe-canvas" style=${{pointerEvents:is3d?'none':'auto'}} tabIndex="0" role="img" aria-label="World map of ${cities.length} cities; smaller ones appear as you zoom in. Arrow keys rotate, plus and minus zoom. The rankings table lists the same cities." onPointerDown=${down} onPointerMove=${move_} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onKeyDown=${key}/>
@@ -939,7 +942,7 @@ const DEFAULT_PINS=['los angeles|united states','tokyo|japan','london|united kin
 function App({boot}){
   const [data]=useState(dataset),link=useRef(null);link.current??=readLink(data.cities);const L=link.current; // what the address asked for
   const [view,setView]=useState(viewOf()||(L.sel||L.pins?'globe':boot.view)||'globe');
-  const [about,setAbout]=useState(aboutOf()||'methodology'),[panel,setPanel]=useState(aboutOf()?'about':wantsCompare()||L.pins&&!L.sel&&!viewOf()?'compare':boot.panel||null),[menu,setMenu]=useState(false),[map,setMap]=useState(boot.map||'pins'),[webgl,setWebgl]=useState(EARTH!==false),[cmd,setCmd]=useState(null),[story,setStory]=useState(null);
+  const [about,setAbout]=useState(aboutOf()||'methodology'),[panel,setPanel]=useState(aboutOf()?'about':wantsCompare()||L.pins&&!L.sel&&!viewOf()?'compare':boot.panel||null),[menu,setMenu]=useState(false),[map,setMap]=useState(boot.map||'pins'),[webgl,setWebgl]=useState(EARTH!==false),[cmd,setCmd]=useState(null),[night,setNight]=useState(false),[story,setStory]=useState(null);
   const [year,setYear]=useState(L.year||boot.year||NOW),[playing,setPlaying]=useState(false);
   const [cat,setCat]=useState(CAT[boot.cat]?boot.cat:'All'),[code,setCode]=useState(L.code||(ICD.has(boot.code)?boot.code:'')),[region,setRegion]=useState(boot.region||'All'),[metric,setMetric]=useState(boot.metric||'rate');
   const [sel,setSel]=useState(L.sel||boot.sel||null),[q,setQ]=useState(boot.q||''),[toast,setToast]=useState(null),[sugg,setSugg]=useState(false);
@@ -1003,7 +1006,7 @@ function App({boot}){
   const startTour=()=>{setToast(null);setSel(null);setMenu(false);setPanel(null);scrollTo({top:0});setSugg(false);go('globe');requestAnimationFrame(()=>setTour(0))},npin=pins.filter(x=>all.some(c=>c.id===x)).length;
   const openCity=id=>{setSel(id);setPanel(p=>p==='sim'&&innerWidth>1100?p:null);go('globe');scrollTo({top:0,behavior:still?'auto':'smooth'})};
   const visit=id=>{const c=all.find(c=>c.id===id);if(region!=='All'&&c?.region!==region)setRegion('All');if(q)setQ('');openCity(id)}; // opens a city even if the filters hid it
-  const roomy=useWide(1240),wideBar=useWide(1600),[newsOff,setNewsOff]=useState(()=>{try{return sessionStorage.getItem('ghm-news-closed')==='1'}catch{return false}}),strip=NEWS.length>0&&!wideBar&&!newsOff;
+  const roomy=useWide(1240),wideBar=useWide(1900),[newsOff,setNewsOff]=useState(()=>{try{return sessionStorage.getItem('ghm-news-closed')==='1'}catch{return false}}),strip=NEWS.length>0&&!wideBar&&!newsOff;
   useLayoutEffect(()=>{document.documentElement.classList.toggle('has-strip',strip)},[strip]);
   const [welcome,setWelcome]=useState(()=>F.store.get('ghm-welcome-closed',0)!==1),hideWelcome=()=>{setWelcome(false);F.store.set('ghm-welcome-closed',1)};
   const hideNews=()=>{setNewsOff(true);try{sessionStorage.setItem('ghm-news-closed','1')}catch{}};
@@ -1029,7 +1032,8 @@ function App({boot}){
     <${Pick} id="icd-ref" label="Condition" value=${code} on=${!!code} title=${codeNote||"Choose a condition. Its ICD-10 medical code is shown beside it."} options=${icdOptions} onChange=${pickCode}/>
     <${Pick} id="region" label="Region" value=${region} on=${region!=='All'} options=${apart(plainList([['All','All Regions'],...REGIONS.map(x=>[x,x])]))} onChange=${v=>{setRegion(v);setSel(null)}}/>
     <${Pick} id="metric" label="Metric" value=${metric} title=${HELP[helpFor(metric,codes)]} options=${plainList([['rate','Rate per 100k','fair for any size'],['total','Total cases','favors big cities']])} onChange=${setMetric}/>
-    ${view==='globe'&&html`<${Pick} id="view-mode" label="View mode" value=${map} options=${plainList([['pins',webgl?'3D Pins':'Globe'],...(webgl?[['heat','3D Heatmap']]:[]),['flat','Flat Map']])} onChange=${setMap}/>`}
+    ${view==='globe'&&html`<${Seg} id="view-mode" label="View mode" value=${map} options=${[['pins',webgl?'3D Pins':'Globe'],...(webgl?[['heat','3D Heatmap']]:[]),['flat','Flat Map']]} onChange=${setMap}/>`}
+    ${view==='globe'&&webgl&&map!=='flat'&&html`<${Seg} id="sky" label="Day or night" value=${night?'night':'day'} options=${[['day','Day'],['night','Night']]} onChange=${v=>setNight(v==='night')}/>`}
     ${simOn&&html`<span class="proj-on"><span class="lab">Projection</span><span class="fig">${short(gains.all)}</span> prevented<button class="link" aria-label="Return to baseline data" onClick=${()=>setSimOn(false)}>Turn off</button></span>`}
     ${filtered&&list.length>0&&html`<button class="link fclear" id="clear-filters" onClick=${clearAll}>Clear filters</button>`}${NEWS.length>0&&wideBar&&!simOn&&html`<${Briefing}/>`}</div></div>`;
   const time=html`<${F.Timeline} ...${{year,playing,play}} setYear=${y=>{setPlaying(false);setYear(y)}}/>`;
@@ -1052,7 +1056,7 @@ function App({boot}){
     ${filters}${strip&&html`<${Briefing} close=${hideNews}/>`}
     <main class=${view==='globe'?'':'page'}>
     ${view==='globe'?html`<div class="hero ${city?'open':''} ${panel==='sim'?'left':''}">
-        <${Globe} ...${{cities:regional,all,pins,codes,metric,scale,sel,region,focus,label,map:webgl||map!=='heat'?map:'pins',cmd}} note=${codeNote} onReady=${setWebgl} onSel=${pickCity}/>
+        <${Globe} ...${{cities:regional,all,pins,codes,metric,scale,sel,region,focus,label,map:webgl||map!=='heat'?map:'pins',cmd,night,setNight}} note=${codeNote} onReady=${setWebgl} onSel=${pickCity}/>
         <section class="stories" aria-label="Stories"><p class="lab">Start with a question</p><ul>${STORIES.map(t=>html`<li key=${t.id}><button id=${'story-'+t.id} aria-pressed=${telling?.id===t.id} onClick=${()=>tell(t)}>${t.name}</button></li>`)}</ul>
           ${telling&&!city?html`<div class="caption" role="status"><p>${story.text}</p>${telling.act&&html`<button class="link" onClick=${seeAir}>${telling.act}</button>`}</div>`:null}</section>
         ${!city&&(!list.length?html`<${NoMatch} ...${nomatch}/>`:!telling&&welcome&&!panel&&html`<div class="welcome" role="note" aria-label="How to explore"><p>${roomy?html`Click any city to inspect its health profile, drag to spin the Earth, or tap <button class="link" onClick=${myCity}>My City</button> to see how your hometown compares.`:html`Tap a city for its health profile, drag to spin the Earth, or try <button class="link" onClick=${myCity}>My City</button>.`}</p><button class="icon" id="welcome-x" aria-label="Dismiss this tip" title="Got it, don’t show again" onClick=${hideWelcome}><${Icon} n="x"/></button></div>`)}
