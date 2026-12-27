@@ -71,11 +71,22 @@ const pmOf=b=>COUNTRY_PM25[b.country]??REGION_PM25[b.region]??20;
 // status against the WHO 2021 guideline (5) and its interim targets (15 and 35)
 const AIR=[[5,'Good','a0','meets the WHO guideline of 5'],[15,'Moderate','a1','above the WHO guideline of 5'],[35,'Elevated','a2','at least 3 times the WHO guideline of 5'],[Infinity,'Unhealthy','a3','more than 7 times the WHO guideline of 5']];
 const airOf=v=>AIR.find(a=>v<=a[0]);
-const hydrate=(b,conditions)=>{const c={id:b.id,name:b.name,country:b.country,region:b.region,lat:b.lat,lng:b.lng,population:b.population,pm25:Number.isFinite(b.pm25)?b.pm25:pmOf(b),conditions:conditions.sort((a,b)=>b.rate_per_100k-a.rate_per_100k)};c.by=Object.fromEntries(c.conditions.map(x=>[x.icd10_code,x]));return c};
-const sum=(c,codes)=>{let s=0;for(const k of codes)s+=c.by[k]?.rate_per_100k||0;return s};
+/* 12,000 cities times 22 conditions is too much to keep as objects, so a city holds one short list of numbers (r, in the order of CODES).
+   The full records, conditions and by, are worked out the first time a city is opened. */
+const CODES=[...ICD.keys()],IX=Object.fromEntries(CODES.map((k,i)=>[k,i])),CODE_CAT=CODES.map(k=>CATI[ICD.get(k).category]);
+class City{
+  constructor(b,r,how={}){Object.assign(this,{id:b.id,name:b.name,country:b.country,region:b.region,lat:b.lat,lng:b.lng,population:b.population,pm25:Number.isFinite(b.pm25)?b.pm25:pmOf(b),part:b.part,r,how})} // how: {year, cuts} when it is not today's baseline
+  get conditions(){const {year,cuts}=this.how,v=CODES.map((k,i)=>record(k,this.r[i],this.population,year?null:drift(k,this.region,this.lat),(cuts?.[k]?'What-if projection of: ':'')+(year?`Back-cast to ${year} from: `:'')+'Modeled (ref. '+ICD.get(k).ref+')')).sort((a,b)=>b.rate_per_100k-a.rate_per_100k);Object.defineProperty(this,'conditions',{value:v});return v}
+  get by(){const v=Object.fromEntries(this.conditions.map(x=>[x.icd10_code,x]));Object.defineProperty(this,'by',{value:v});return v}}
+const rate=(c,k)=>c.r[IX[k]]||0;
+// a suburb that is also inside its big neighbor's metro population is left out of totals when both are in the list, so nobody is counted twice
+const solo=list=>{const ids=new Set(list.map(c=>c.id));return list.filter(c=>!c.part||!ids.has(c.part))};
+const sum=(c,codes)=>{let s=0;for(const k of codes)s+=c.r[IX[k]]||0;return s};
 const val=(c,codes,metric)=>metric==='rate'?sum(c,codes):sum(c,codes)*c.population/1e5;
-const move=(c,codes)=>{let a=0,b=0;for(const k of codes){const x=c.by[k];if(x&&x.daily_change_pct!=null){a+=x.rate_per_100k*x.daily_change_pct;b+=x.rate_per_100k}}return b?a/b:null};
-const topOf=(c,codes)=>{const s=new Set(codes);return c.conditions.find(x=>s.has(x.icd10_code)&&x.rate_per_100k>0)};
+const DRIFT={},driftAt=(k,c)=>DRIFT[k+c.region+(c.lat>20?1:c.lat<-20?-1:0)]??=drift(k,c.region,c.lat);
+const move=(c,codes)=>{if(c.how.year)return null;let a=0,b=0;for(const k of codes){const x=c.r[IX[k]];a+=x*driftAt(k,c);b+=x}return b?a/b:null};
+const headOf=(c,k)=>({icd10_code:k,condition_name:ICD.get(k).name,rate_per_100k:rate(c,k),source:'Modeled (ref. '+ICD.get(k).ref+')'}); // the few fields that lists and tooltips need
+const topOf=(c,codes)=>{let b=null,m=0;for(const k of codes){const x=c.r[IX[k]];if(x>m){m=x;b=k}}return b&&headOf(c,b)};
 const growth=(region,category)=>(TRENDS[region]||TRENDS.Asia)?.[CATI[category]]||0;
 // modeled day-to-day drift: the yearly trend spread over a year, plus flu season
 const drift=(code,region,lat)=>{const m=ICD.get(code);return +(growth(region,m.category)/365+(code==='J11.1'?(lat>20?.6:lat<-20?-.4:.05):0)).toFixed(3)};
@@ -84,15 +95,19 @@ let BASE=null;
 function baseCities(){
   if(BASE)return BASE;const K={};
   COUNTRY_ROWS.split('\n').forEach(l=>{const [n,,region,pf,inf]=l.split('|');K[n]={region,pf:PROFILES[pf],inf:inf.split(',').map(Number)}});
-  const INF=['A15.0','B20','B18.1','B18.2','B50.9','A90'];
-  return BASE=CITY_ROWS.split('\n').flatMap(l=>{const i=l.indexOf(':'),country=l.slice(0,i),k=K[country];if(!k?.pf)return []; // a damaged row is left out rather than stopping the page
-    return l.slice(i+1).split(';').map(s=>{const [name,lat,lng,pop,...f]=s.split(','),mult=f.slice(0,4).map(Number),id=idOf(name,country),pm25=f[4]===undefined?undefined:+f[4],population=Math.round(pop*1e6);
-      const raw={...Object.fromEntries(PROFILE_CODES.map((c,j)=>[c,k.pf[j]])),...Object.fromEntries(INF.map((c,j)=>[c,k.inf[j]]))};
-      return hydrate({id,name,country,region:k.region,lat:+lat,lng:+lng,population,pm25},
-        Object.entries(raw).map(([c,r])=>{const m=ICD.get(c),j=CATI[m.category];return record(c,rnd(r*(mult[j]??1)),population,drift(c,k.region,+lat),'Modeled (ref. '+m.ref+')')}))})});
-}
+  const INF=['A15.0','B20','B18.1','B18.2','B50.9','A90'],order=CODES.map(k=>[PROFILE_CODES.indexOf(k),INF.indexOf(k)]),seen=new Set(),metros=[],added=[];
+  BASE=CITY_ROWS.split('\n').flatMap(l=>{const i=l.indexOf(':'),country=l.slice(0,i),k=K[country];if(!k?.pf)return []; // a damaged row is left out rather than stopping the page
+    const first=!seen.has(country);seen.add(country);
+    return l.slice(i+1).split(';').map(s=>{const [name,lat,lng,pop,...m]=s.split(',');
+      const c=new City({id:idOf(name,country),name,country,region:k.region,lat:+lat,lng:+lng,population:Math.round(pop*1e6),pm25:m[4]===undefined?undefined:+m[4]},Float64Array.from(order,([p,n],i)=>rnd((p<0?k.inf[n]:k.pf[p])*(CODE_CAT[i]<4?+(m[CODE_CAT[i]]??1):1))));
+      (first?metros:added).push(c);return c}).filter(c=>Number.isFinite(c.lat+c.lng+c.population))});
+  // a country's first line holds metro areas; the places inside them came later, from GeoNames
+  const grid=new Map();for(const c of added){const g=Math.floor(c.lat);(grid.get(g)||grid.set(g,[]).get(g)).push(c)}
+  for(const m of metros){const reach=Math.min(80,20+25*Math.sqrt(m.population/1e6));for(let y=Math.floor(m.lat)-1;y<=Math.floor(m.lat)+1;y++)for(const c of grid.get(y)||[])if(!c.part&&c.country===m.country&&Math.abs(c.lng-m.lng)<3&&c.population<m.population&&kmBetween(c,m)<reach)c.part=m.id}
+  return BASE}
 // the city list as it would have looked in an earlier year: each rate divided back by its region's yearly growth
-const atYear=(cities,year)=>year>=NOW?cities:cities.map(c=>{const k=CATS.map(x=>(1+growth(c.region,x.id)/100)**(NOW-year)),y=hydrate(c,c.conditions.map(x=>record(x.icd10_code,rnd(x.rate_per_100k/k[CATI[x.category]]),c.population,null,`Back-cast to ${year} from: ${x.source}`)));y.base=c;return y});
+const atYear=(cities,year)=>{if(year>=NOW)return cities;const G=Object.fromEntries(REGIONS.map(g=>[g,CODES.map((_,i)=>(1+growth(g,CATS[CODE_CAT[i]].id)/100)**(NOW-year))]));
+  return cities.map(c=>{const k=G[c.region]||G.Asia,y=new City(c,c.r.map((x,i)=>rnd(x/k[i])),{year});y.base=c;return y})};
 // today's version of a city, whatever year or projection is on screen
 const today=c=>c.base||c.orig?.base||c.orig||c;
 const dataset=()=>({cities:baseCities(),at:BASELINE_AT,kind:'Modeled baseline'});
@@ -102,6 +117,7 @@ const cleanCode=v=>{let c=String(v).toUpperCase().replace(/^ICD-?10(-CM)?:?\s*/,
 const named=x=>({...x,condition_name:ICD.get(x.icd10_code).formal,common_name:ICD.get(x.icd10_code).name}); // files carry both names
 const plain=c=>({city:c.name,country:c.country,region:c.region,lat:c.lat,lng:c.lng,population:c.population,pm25:c.pm25,conditions:c.conditions.map(named)});
 const jsonOf=(cities,at)=>JSON.stringify({schema:'city-health-icd10/2',updatedAt:at||new Date().toISOString(),cities},null,2);
+const plainCity=c=>({name:c.name,country:c.country,region:c.region,lat:c.lat,lng:c.lng,population:c.population,pm25:c.pm25});
 const csvOf=cs=>d3.csvFormat(cs.flatMap(c=>c.conditions.map(x=>({city:c.name,country:c.country,region:c.region,lat:c.lat,lng:c.lng,population:c.population,pm25:c.pm25,...named(x)}))));
 
 /* ---------- search ---------- */
@@ -129,6 +145,7 @@ const HELP={
   icd:'ICD-10 is the international list of codes that doctors use to name diseases. You never need the codes here.',
   change:'The modeled day-to-day drift in the rate. It is not a count of new cases.',
   median:'The middle city: half of all cities are higher and half are lower.',
+  people:'Everyone living in the cities shown. Suburbs that belong to a big city’s metro area are counted only once.',
   cases:'Estimated diagnoses in total, so bigger cities usually come out higher. A person with two conditions is counted twice, once for each.'};
 // a word with a dotted line: point at it, tab to it or tap it to read what it means
 let hintId=0;
@@ -205,12 +222,13 @@ function Pick({id,label,value,options,onChange,on,title,find}){
 /* ---------- globe ---------- */
 let WORLD=null;const worldReady=fetch('world.json').then(r=>r.json()).then(w=>{WORLD={land:topojson.feature(w,w.objects.land),countries:topojson.feature(w,w.objects.countries).features,borders:topojson.mesh(w,w.objects.countries,(a,b)=>a!==b)}}).catch(()=>{});
 const asideW=w=>w>1100?300:0; // the flat map keeps clear of the story list and legend
-const baseOf=(flat,w,h)=>flat?Math.min((w-32-asideW(w))/5.5,(h-48)/2.7):Math.min(w*.92,h*.88)/2;
+const BLEED=144; // the canvas reaches 72 pixels past the free area above and below, so the Earth runs behind the controls while its middle stays put
+const baseOf=(flat,w,h)=>flat?Math.min((w-32-asideW(w))/5.5,(h-BLEED-48)/2.7):Math.min(w*.92,(h-BLEED)*.88)/2;
 /* ---------- 3D satellite Earth (globe.gl) ----------
    One WebGL globe is kept for the whole visit and moved in and out of the page, so changing views never leaks a context. */
 const IMG='https://unpkg.com/three-globe@2.45.7/example/img/',NEAREST=104,FARTHEST=480,ALT_MAX=FARTHEST/100-1; // how close and how far the camera may go, from the middle of an Earth 100 wide
 // day and night looks: ground picture, air colour and glow, and strength of the country shading
-const SKINS={day:{img:IMG+'earth-blue-marble.jpg',air:'#aab4c2',glow:.07,fill:.3},night:{img:IMG+'earth-night.jpg',air:'#5b6270',glow:.07,fill:.16}};
+const SKINS={day:{img:IMG+'earth-blue-marble.jpg',air:'#8db8ec',glow:.11,fill:.24},night:{img:IMG+'earth-night.jpg',air:'#4d6f9c',glow:.09,fill:.16}};
 const NONE='rgba(0,0,0,0)',MACRO=1.6,NEAR=1.2; // country shading: full above altitude 1.6, gone by 1.2
 const tint=(c,a)=>{const x=d3.rgb(c);return `rgba(${Math.round(x.r)},${Math.round(x.g)},${Math.round(x.b)},${a})`};
 // country names in world.json that differ from data.js
@@ -224,21 +242,21 @@ const lightsOf=map=>{const c=document.createElement('canvas');c.width=2048;c.hei
   for(let i=0;i<x.length;i+=4){const k=Math.max(0,Math.min(1,(x[i]-x[i+2]*.75+4)/26));x[i]=255*k;x[i+1]=205*k;x[i+2]=130*k}
   g.putImageData(d,0,0);const t=map.clone();t.source=new map.source.constructor(c);t.needsUpdate=true;return t};
 /* ---------- satellite tiles ----------
-   From space the globe wears one picture. Closer than TILES_ON it streams sharper and sharper map tiles. The picture stays just
+   The globe streams map tiles at every height, sharper and sharper on the way down. One picture of the whole Earth stays just
    underneath, so there is never a black hole while tiles load, when a provider is down, or offline. */
 const ESRI_KEY='';  // optional: ArcGIS Location Platform key, then the same imagery comes from Esri's signed-in service
 const CARTO_KEY=''; // optional: free key from carto.com/basemaps/apikey, then night uses CARTO's Dark Matter map without labels
 const esri=(x,y,l)=>ESRI_KEY?`https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}?token=${ESRI_KEY}`:`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}`;
 const carto=(x,y,l)=>`https://basemaps.cartocdn.com/rastertiles/dark_nolabels/${l}/${x}/${y}@2x.png?key=${CARTO_KEY}`;
 const DAY={url:esri,px:256,look:0},NIGHT=CARTO_KEY?{url:carto,px:512,look:2}:{url:esri,px:256,look:1}; // without a CARTO key, night is the same sharp imagery, darkened: no labels either way
-const TILES_ON=1.45,TILES_OFF=1.6,MAX_LEVEL=13,MAX_TILES=innerWidth<800?220:440;
+const MAX_LEVEL=13,MAX_TILES=innerWidth<800?300:560;
 const LOOK={uLook:{value:0},uNear:{value:0},uLights:{value:null},uGlow:{value:1}}; // shared by the picture and every tile
-// by day the imagery is slightly muted so that the data leads, less so up close; by night it is dark, with the city lights laid over it
+// by day the imagery keeps its natural colors, a touch darker from afar, and the pale sea of the tiles is brought back to deep blue; by night it is dark, with the city lights laid over it
 const dress=(m,tile)=>{if(m.userData.dressed)return;m.userData.dressed=true;m.onBeforeCompile=s=>{Object.assign(s.uniforms,LOOK);
   if(tile)s.vertexShader='varying vec3 vAt;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vAt=position;');
   s.fragmentShader=(tile?'varying vec3 vAt;\n':'')+'uniform float uLook,uNear,uGlow;uniform sampler2D uLights;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-  {float g=dot(diffuseColor.rgb,vec3(.3,.59,.11));vec3 day=mix(vec3(g),diffuseColor.rgb,mix(.62,.86,uNear))*mix(.74,.95,uNear);
-  ${tile?'vec3 dark=vec3(.62,.72,.92)*pow(g,1.2)*mix(.34,.3,uNear);float sea=smoothstep(.01,.07,diffuseColor.b-diffuseColor.r)*(1.-.45*uNear);day*=mix(vec3(1.),vec3(.5,.3,.42),sea);diffuseColor.rgb=uLook<.5?day:uLook<1.5?dark:diffuseColor.rgb;':'if(uLook<.5)diffuseColor.rgb=day;'}}`);
+  {float g=dot(diffuseColor.rgb,vec3(.3,.59,.11));vec3 day=mix(vec3(g),diffuseColor.rgb,.94)*mix(.88,1.,uNear);
+  ${tile?'vec3 dark=vec3(.62,.72,.92)*pow(g,1.2)*mix(.34,.3,uNear);float sea=smoothstep(.01,.07,diffuseColor.b-diffuseColor.r)*(1.-.45*uNear);day*=mix(vec3(1.),vec3(.5,.42,.62),sea);diffuseColor.rgb=uLook<.5?day:uLook<1.5?dark:diffuseColor.rgb;':'if(uLook<.5)diffuseColor.rgb=day;'}}`);
   if(tile)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
   if(uLook>.5){vec3 n=normalize(vAt);vec2 at=vec2(fract(.75-atan(n.z,n.x)/6.2831853),asin(n.y)/3.14159265+.5);totalEmissiveRadiance+=textureLod(uLights,at,0.).rgb*mix(1.,min(1.,dot(diffuseColor.rgb,vec3(5.))),uNear)*uGlow;}`)};
   m.customProgramCacheKey=()=>'look'+(tile?1:0);m.needsUpdate=true};
@@ -259,7 +277,7 @@ function findTiles(E){
 function tile(E,alt){
   if(!E.tiles)findTiles(E);if(!E.tiles)return;
   const near=Math.max(0,Math.min(1,(1.2-alt)/1));LOOK.uNear.value=near;LOOK.uGlow.value=1.3-.75*near;
-  const on=navigator.onLine!==false&&alt<(E.on?TILES_OFF:TILES_ON),want=on?(E.night?NIGHT:DAY):null,look=E.night?1:0;if(E.on===on&&E.look===look)return;
+  const on=navigator.onLine!==false,want=on?(E.night?NIGHT:DAY):null,look=E.night?1:0;if(E.on===on&&E.look===look)return;
   if(E.look!==look)E.g.globeTileEngineClearCache();E.on=on;E.look=look;sharpness(E);
   E.g.globeTileEngineMaxLevel(MAX_LEVEL).globeTileEngineUrl(want?(x,y,l)=>want.url(x,y,l):null);E.onTiles?.(on)}
 function setSkin(E,night){
@@ -294,48 +312,53 @@ function density(points,W,H){
 // make merged columns and the heat surface shine a little by themselves, so they stay bright on the night side
 const shine=(m,k)=>{const f=m.onBeforeCompile;m.onBeforeCompile=(s,r)=>{f?.call(m,s,r);s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\n totalEmissiveRadiance+=vColor.rgb*${k};`)};m.customProgramCacheKey=()=>'shine'+k+(f?.toString().length||0);m.needsUpdate=true};
 /* ---------- city markers in 3D ----------
-   Dots:    pointsData builds every city as a 24-sided disc in one merged mesh. The shader below colors them, cuts a sharp round edge with
-            a thin dark rim at any zoom, and scales them all with one number, so zooming never touches the 2,000+ discs themselves.
-   Needles: one more mesh for the highest cities. (pathsData would make one object per needle, count pathStroke in screen pixels,
-            where 0.18 cannot be seen, and drop the transparency that the fade needs.)
+   Dots:    all 12,000 cities are four corners each in one mesh and one draw call, always the same few pixels wide, like the place marks
+            of a map. The graphics card decides which of them show: it compares each city's population with one number, uFloor, and its
+            place with the middle of the view. Zooming in lowers that number, so smaller towns fade in and nothing is ever rebuilt.
+   Needles: one more mesh for the highest cities on show, from afar.
    Beacons: the hovered, selected and pinned cities are SVG, placed by htmlElementsData. */
-const DOT_ALT=.0015,NEEDLES=400,PIN_FROM=1.2;
-// size of dots and needles for a camera height: full from afar, then shrinking a little slower than the distance does, so they stay crisp without running into each other
+const DOT_ALT=.0015,NEEDLES=70,PIN_FROM=1.2,NEEDLES_FROM=.6;
+// the smallest city shown at each camera height: space, continent, country, metro area
+const TIERS=[[1.8,1.5e6],[1,4e5],[.45,1.2e5],[0,0]],floorOf=alt=>TIERS.find(t=>alt>t[0])?.[1]??0,ALWAYS=99;
+// closer than a continent, only cities around the middle of the view are drawn: 1.35 times as far as the corners of the screen can see
+const reachOf=(alt,aspect)=>{if(alt>1)return -1;const half=Math.atan(Math.tan(25*Math.PI/180)*Math.hypot(1,aspect)),s=(1+alt)*Math.sin(half),edge=Math.acos(1/(1+alt));return Math.cos(Math.min(1.5,1.35*(s>=1?edge:Math.min(edge,Math.asin(s)-half))))};
+// how tall needles stand and how high the heat rises for a camera height
 const sizeAt=alt=>Math.min(1,(Math.max(.02,alt)/PIN_FROM)**.82);
-const pxPerUnit=(alt,h)=>h/(2*Math.tan(25*Math.PI/180)*100*Math.max(.01,alt)); // screen pixels for one unit of the scene, straight below the camera
 const needleOf=t=>.012+t*.065;
-const DOT_VERTEX=`#include <begin_vertex>
-  transformed=mid.xyz+(position-mid.xyz)*uSize;vEdge=mid.w;
-  vec3 up=normalize(mat3(modelMatrix)*mid.xyz),eye=cameraPosition-(modelMatrix*vec4(mid.xyz,1.)).xyz;vFace=dot(up,normalize(eye));`;
-const DOT_FRAGMENT=`float soft=max(fwidth(vEdge),.001),rim=smoothstep(.8-soft,.8+soft,vEdge);
-  gl_FragColor=vec4(mix(vColor.rgb,vec3(.0027,.0033,.0052),rim*.85),vColor.a*(1.-smoothstep(1.-soft,1.,vEdge))*smoothstep(0.,.05,vFace));
-  if(gl_FragColor.a<.01)discard;`;
-// gives the freshly merged discs their shader and remembers the shape of each one
-function dressDots(E,o,D){
-  const G=o.geometry,pos=G.getAttribute('position'),Attr=pos.constructor,N=pos.count,n=N/D.length,mid=new Float32Array(N*4),T=new Float32Array(N*3),wide=1.7453,cap=[];
-  D.forEach((d,i)=>{const a=polar(d.lat,d.lng);for(let v=i*n;v<(i+1)*n;v++){const j=v*3,P=pos.array,q=P[j]*a[0]+P[j+1]*a[1]+P[j+2]*a[2];let l=0;
-    for(let e=0;e<3;e++){T[j+e]=(P[j+e]-a[e]*q)/d.built;mid[v*4+e]=a[e]*100*(1+DOT_ALT);l+=T[j+e]**2}mid[v*4+3]=Math.min(1,Math.sqrt(l)/wide);if(!i)cap.push(q-100>50*DOT_ALT)}});
-  // only the top of each disc is ever seen: its triangles, for one disc
-  const I=G.index.array,tri=[];for(let k=0;k<I.length/D.length;k+=3)if(cap[I[k]]&&cap[I[k+1]]&&cap[I[k+2]])tri.push(I[k],I[k+1],I[k+2]);
-  G.setAttribute('mid',new Attr(mid,4));G.setIndex(new Attr(new Uint32Array(tri.length*D.length),1));
-  Object.assign(o,{shape:T,tri,per:n,caps:cap.flatMap((c,i)=>c?[i]:[]),slot:new Map(D.map((d,i)=>[d.id,i])),at:D.map(d=>d.lat+','+d.lng),frustumCulled:false,renderOrder:1});
-  const m=o.material;m.depthTest=m.depthWrite=false; // the shader hides the far side, so dots never flicker against the ground or the country shading
-  m.onBeforeCompile=s=>{s.uniforms.uSize=E.size;s.vertexShader='attribute vec4 mid;uniform float uSize;varying float vEdge,vFace;\n'+s.vertexShader.replace('#include <begin_vertex>',DOT_VERTEX);
-    s.fragmentShader='varying float vEdge,vFace;\n'+s.fragmentShader.replace('#include <opaque_fragment>',DOT_FRAGMENT)};
-  m.customProgramCacheKey=()=>'dots';m.needsUpdate=true}
-/* New widths and colors go straight into the mesh, in a few milliseconds, so years and filters change without a hitch.
-   Cities outside the filter are left out of the drawing order; the highest are drawn last, on top. False = the mesh does not fit these cities. */
-function restyle(E,rows){
-  const o=E.dots;if(!o||!o.parent||rows.some(d=>o.at[o.slot.get(d.id)]!==d.lat+','+d.lng))return false;
-  const G=o.geometry,pos=G.getAttribute('position'),col=G.getAttribute('color'),P=pos.array,C=col.array,T=o.shape,I=G.index.array;let k=0;
-  for(const d of [...rows].sort((a,b)=>a.t-b.t)){const from=o.slot.get(d.id)*o.per,a=polar(d.lat,d.lng),up=100*(1+DOT_ALT),c=d.rgb;
-    for(const q of o.caps){const v=from+q,j=v*3;for(let e=0;e<3;e++)P[j+e]=T[j+e]*d.wide+a[e]*up;C.set(c,v*4)}
-    for(const q of o.tri)I[k++]=from+q}
-  G.setDrawRange(0,k);pos.needsUpdate=col.needsUpdate=G.index.needsUpdate=true;return true}
+// pixels from the middle of a dot to its rim: larger for larger cities, and a little larger from close by
+const dotOf=pop=>3.7+2.2*Math.max(0,Math.min(1,(Math.log10(pop)-4.8)/2.4)),closer=alt=>Math.max(.9,Math.min(1.25,1.25-.2*alt));
+// three.js itself is inside globe.gl, so its parts are taken from the objects in the scene
+function kitOf(E){
+  if(E.kit)return E.kit;let Shader,ball;E.g.scene().traverse(o=>{if(o.material?.type==='ShaderMaterial')Shader=o.material.constructor;if(o.isMesh&&o.parent?.__globeObjType==='globe'&&o.material===E.g.globeMaterial())ball=o});
+  const at=ball?.geometry?.getAttribute?.('position');if(!Shader||!at)return null;const up=C=>Object.getPrototypeOf(C.prototype).constructor;
+  return E.kit={Shader,Mesh:ball.constructor,Geometry:up(ball.geometry.constructor),Attr:up(at.constructor)}}
+function makeDots(E,max){
+  const k=kitOf(E);if(!k)return null;const G=new k.Geometry(),I=new Uint32Array(max*6);
+  for(const [n,s] of [['position',3],['pin',4],['tone',4]])G.setAttribute(n,new k.Attr(new Float32Array(max*4*s),s));
+  for(let i=0;i<max;i++)for(let v=0;v<6;v++)I[i*6+v]=i*4+[0,1,2,2,1,3][v];G.setIndex(new k.Attr(I,1));
+  const m=new k.Shader({transparent:true,depthTest:false,depthWrite:false,side:2,uniforms:{uRes:E.res,uPx:E.px,uFloor:E.floor,uEye:E.eye,uReach:E.reach},
+    vertexShader:`attribute vec4 pin,tone;uniform vec2 uRes;uniform vec3 uEye;uniform float uPx,uFloor,uReach;varying vec4 vTone;varying vec2 vAt;varying float vRim;
+      void main(){float d=dot(position,uEye),always=step(50.,pin.w);
+        float show=max(always,smoothstep(uFloor-.015,uFloor,pin.w)*smoothstep(uReach,uReach+.02,d))*smoothstep(0.,.07,dot(position,normalize(cameraPosition-position*100.)));
+        if(show<.01){gl_Position=vec4(2.,2.,2.,1.);return;}
+        vec4 a=projectionMatrix*modelViewMatrix*vec4(position*100.15,1.);vRim=pin.z*uPx*(.6+.4*show);float box=vRim+2.*uPx;vAt=pin.xy*box;a.xy+=vAt*2./uRes*a.w;gl_Position=a;vTone=vec4(tone.rgb,tone.a*show);}`,
+    // from the middle out: the data color, a fine white ring, then a dark edge, so a dot reads on desert, snow, sea and city alike
+    fragmentShader:`uniform float uPx;varying vec4 vTone;varying vec2 vAt;varying float vRim;
+      void main(){float d=length(vAt),ring=.95*uPx,edge=1.1*uPx;
+        vec3 c=mix(vTone.rgb,vec3(.96),smoothstep(vRim-ring-.5,vRim-ring+.5,d));c=mix(c,vec3(.004,.006,.01),smoothstep(vRim-.5,vRim+.5,d));
+        float a=vTone.a*(1.-smoothstep(vRim+edge-.6,vRim+edge+.6,d));if(a<.01)discard;gl_FragColor=vec4(c,a*mix(1.,.72,step(vRim,d)));
+        #include <colorspace_fragment>
+      }`});
+  const mesh=new k.Mesh(G,m);mesh.frustumCulled=false;mesh.renderOrder=3;mesh.raycast=()=>{};mesh.max=max;E.g.scene().add(mesh);return mesh}
+// new colors and filters go straight into the mesh, in a few milliseconds. Smaller cities are drawn first, so the big ones end up on top.
+function setDots(E,rows,special){
+  const G=E.dots.geometry,P=G.getAttribute('position'),Q=G.getAttribute('pin'),K=G.getAttribute('tone'),p=P.array,q=Q.array,k=K.array;let i=0;
+  const put=(d,on)=>{const a=d.p,c=d.rgb;for(let v=0;v<4;v++){const j=(i*4+v)*3,l=(i*4+v)*4;p[j]=a[0];p[j+1]=a[1];p[j+2]=a[2];q[l]=v%2?1:-1;q[l+1]=v>1?1:-1;q[l+2]=d.px;q[l+3]=on?ALWAYS:d.log;k[l]=c[0];k[l+1]=c[1];k[l+2]=c[2];k[l+3]=c[3]}i++};
+  for(let n=rows.length;n--;)if(!special.has(rows[n].id))put(rows[n]);for(const d of rows)if(special.has(d.id))put(d,true);
+  G.setDrawRange(0,i*6);P.needsUpdate=Q.needsUpdate=K.needsUpdate=true}
 // the needles: each is a strip two or three pixels wide that the shader turns to face the screen, solid at the base and clear at the tip
-function makeNeedles(E,o,max){
-  let Shader;E.g.scene().traverse(x=>{if(x.material?.type==='ShaderMaterial')Shader=x.material.constructor});if(!Shader)return null; // three.js itself is inside globe.gl, so its parts are taken from the scene
-  const Geometry=o.geometry.constructor,Attr=o.geometry.getAttribute('mid').constructor,G=new Geometry(),I=new Uint32Array(max*6);
+function makeNeedles(E,max){
+  const K=kitOf(E);if(!K)return null;const {Shader,Attr}=K,G=new K.Geometry(),I=new Uint32Array(max*6);
   for(const [n,k] of [['position',3],['pin',4],['tone',3]])G.setAttribute(n,new Attr(new Float32Array(max*4*k),k));
   for(let i=0;i<max;i++)I.set([0,1,2,2,1,3].map(v=>v+i*4),i*6);G.setIndex(new Attr(I,1));
   const m=new Shader({transparent:true,depthWrite:false,side:2,uniforms:{uSize:E.size,uRes:E.res,uWide:E.wide},
@@ -355,7 +378,7 @@ function makeNeedles(E,o,max){
         gl_FragColor=vec4(vTone,vSee*pow(1.-vUp,1.15)*clamp(vHalf*(1.-abs(vSide)),0.,1.));
         #include <colorspace_fragment>
       }`});
-  const mesh=new o.constructor(G,m);mesh.frustumCulled=false;mesh.renderOrder=2;mesh.raycast=()=>{};E.g.scene().add(mesh);return mesh}
+  const mesh=new K.Mesh(G,m);mesh.frustumCulled=false;mesh.renderOrder=2;mesh.raycast=()=>{};E.g.scene().add(mesh);return mesh}
 function setNeedles(E,list){
   const G=E.needles?.geometry;if(!G)return;const P=G.getAttribute('position'),Q=G.getAttribute('pin'),K=G.getAttribute('tone'),n=Math.min(list.length,P.count/4);
   for(let i=0;i<n;i++){const d=list[i],a=polar(d.lat,d.lng),c=d.rgb.map(x=>x+(1-x)*.12);for(let v=0;v<4;v++){const j=i*4+v;P.array.set(a,j*3);Q.array.set([v%2?1:-1,v>1?1:0,needleOf(d.t),d.rgb[3]*.95],j*4);K.array.set(c.slice(0,3),j*3)}}
@@ -390,10 +413,9 @@ function earth(){
     if(!GlobeGL)throw Error('globe.gl did not load');
     const el=document.createElement('div');el.style.cssText='position:absolute;inset:0;border-radius:16px;overflow:hidden';
     const g=new GlobeGL(el,{animateIn:false,waitForGlobeReady:false});
-    g.bumpImageUrl(IMG+'earth-topology.png').backgroundColor('#090b10')
+    g.bumpImageUrl(IMG+'earth-topology.png').backgroundColor('#04060a')
       .showAtmosphere(true)
       .enablePointerInteraction(true).showPointerCursor(false).pointerEventsFilter(o=>o.__globeObjType==='globe').onGlobeClick((at,e)=>EARTH&&EARTH.onPick?.(e)) // only the globe itself takes the pointer; the nearest city is worked out from there
-      .pointLat('lat').pointLng('lng').pointColor(()=>'rgba(0,0,0,0)').pointAltitude(DOT_ALT).pointRadius('built').pointResolution(24).pointsMerge(true).pointsTransitionDuration(0) // every dot in one mesh and one draw call; clear until its shader is on
       .heatmapPoints(()=>[]).heatmapBandwidth(HEATMAP.bandwidth).heatmapColorSaturation(HEATMAP.saturation).heatmapBaseAltitude(HEATMAP.base).heatmapTopAltitude(HEATMAP.top).heatmapsTransitionDuration(0)
       .htmlLat('lat').htmlLng('lng').htmlAltitude('alt').htmlElement(beaconEl).htmlTransitionDuration(0)
       .pathPoints(d=>d).pathPointLat(p=>p[1]).pathPointLng(p=>p[0]).pathPointAlt(.0041).pathColor(()=>'rgba(243,244,246,.26)').pathTransitionDuration(0)
@@ -404,24 +426,28 @@ function earth(){
     g.renderer().setPixelRatio(Math.min(window.devicePixelRatio||1,2));
     const c=g.controls();c.enablePan=false;c.enableDamping=true;c.autoRotateSpeed=.8;c.minDistance=NEAREST;c.maxDistance=FARTHEST;c.minPolarAngle=5*Math.PI/180;c.maxPolarAngle=Math.PI-c.minPolarAngle; // stops 5 degrees short of the poles, where the view would flip
     // globe.gl sets its own speeds after every camera move, so ours are set right after it: 0.75 and 0.9 from afar, less up close, so the ground stays under the pointer
-    const pace=()=>{const a=Math.max(.01,c.getDistance()/100-1);c.rotateSpeed=Math.min(.75,.15*a*(1+Math.min(1,a/1.6)));c.zoomSpeed=c.state>2?a/(1+a):.9*Math.min(1,Math.sqrt(a))}; // with two fingers (state above 2) the ground grows exactly as much as the fingers spread
+    const pace=()=>{const a=Math.max(.01,c.getDistance()/100-1);c.rotateSpeed=Math.min(.75,.15*a*(1+Math.min(1,a/1.6)));c.autoRotateSpeed=.8*Math.min(1,a/1.5);c.zoomSpeed=c.state>2?a/(1+a):.9*Math.min(1,Math.sqrt(a))}; // with two fingers (state above 2) the ground grows exactly as much as the fingers spread
     c.addEventListener('change',()=>{g.camera().lookAt(0,0,0);pace()});c.addEventListener('start',pace);pace(); // zooming to the pointer left the camera aimed beside the center for one frame, seen as a jiggle
     worldReady.then(()=>WORLD&&g.pathsData(WORLD.borders.coordinates).polygonsData(WORLD.countries.filter(f=>f.properties.name!=='Antarctica').map(f=>({geometry:f.geometry,country:ATLAS[f.properties.name]||f.properties.name}))));
-    EARTH={el,g,c,data:new Map(),beacons:new Map(),size:{value:1},res:{value:{x:1,y:1}},wide:{value:1.4}};setSkin(EARTH,false);
+    EARTH={el,g,c,data:new Map(),beacons:new Map(),size:{value:1},res:{value:{x:1,y:1}},wide:{value:1.4},px:{value:1},floor:{value:Math.log10(1.5e6)},eye:{value:{x:0,y:0,z:1}},reach:{value:-1}};setSkin(EARTH,false);
     setTimeout(()=>{const i=new Image();i.crossOrigin='anonymous';i.src=SKINS.night.img},3000); // so the first switch to Night is quick
   }catch(e){console.warn('3D globe unavailable, using the 2D globe.',e);EARTH=false}
   return EARTH;
 }
 // the camera height at which the whole Earth fits the box: this is zoom level 1
 const unit=(lat,lng)=>{const a=lat*Math.PI/180,o=lng*Math.PI/180,c=Math.cos(a);return [c*Math.cos(o),c*Math.sin(o),Math.sin(a)]};
-const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(w*.92,h*.88)/h;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
+const fitAlt=(w,h)=>{const u=Math.tan(25*Math.PI/180)*Math.min(w*.92,(h-BLEED)*.88)/h;return Math.min(ALT_MAX,1/Math.sin(Math.atan(u))-1)};
 
 /* ----- dragging: the globe follows the hand closely, then glides on when let go. Times in milliseconds, the same at 60 and 120 frames per second ----- */
 const HOLD=30,GLIDE=still?1:220,WHEEL=70,share=(ms,time)=>1-Math.exp(-Math.min(ms,100)/time);
 
 // which names show at which camera height: megacities from afar, then smaller cities as you come closer
-const labelMin=alt=>alt>1.35?5e6:alt>.75?1.2e6:alt>.4?6e5:alt>.2?2.5e5:0;
+const labelMin=alt=>alt>1.8?6e6:alt>1?2e6:alt>.7?9e5:alt>.45?4e5:alt>.25?1.5e5:0;
 let LASTCMD=null; // the last story instruction the globe carried out
+
+// where to write each country's name: the middle of its largest piece of land
+function landNames(){return WORLD.countries.filter(f=>f.properties.name!=='Antarctica').map(f=>{const parts=f.geometry.type==='MultiPolygon'?f.geometry.coordinates.map(c=>({type:'Polygon',coordinates:c})):[f.geometry],main=d3.greatest(parts,d3.geoArea),[lng,lat]=d3.geoCentroid(main);return {name:ATLAS[f.properties.name]||f.properties.name,lat,lng,u:unit(lat,lng),size:d3.geoArea(main)}}).filter(o=>Number.isFinite(o.lat+o.lng)).sort((a,b)=>b.size-a.size)}
+const TONES=d3.range(21).map(i=>{const o=d3.rgb(HEAT(i/20)),rgb=[linear(o.r/255),linear(o.g/255),linear(o.b/255)];return {css:o.formatRgb(),rgb:[...rgb,1],dim:[...rgb,.3]}});
 
 function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,map,cmd,onReady,note}){
   const cv=useRef(),host=useRef(),st=useRef({rot:[-20,-18],k:1,pan:0,hover:null,grow:new Map(),pts:[],goal:null,step:1}).current;
@@ -434,11 +460,14 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   const pri=c=>{const {sel,focus,pins,is3d}=p.current;return c.id===sel?3:c.id===st.hover?2:focus?.has(c.id)||is3d&&pins.includes(c.id)?1:0};
 
   /* ----- city names: the most important first, and never on top of another name or marker ----- */
-  const names=(g,pts,w,min,room=1)=>{const {focus}=p.current;
-    g.globalAlpha=1;g.font='500 12px Inter,system-ui,sans-serif';g.textBaseline='middle';g.lineJoin='round';const boxes=[];
-    for(const q of pts.filter(q=>q.p||!focus&&q.c.population>=min).sort((a,b)=>b.p-a.p||(focus?b.t-a.t:b.c.population-a.c.population))){const tw=g.measureText(q.c.name).width,x=q.x+q.core+6,b=[x-2,q.y-9,x+tw+2,q.y+9];
+  // white letters with a soft and a firm dark halo, so names stay readable over desert, snow and cloud
+  const halo=(g,t,x,y)=>{g.lineWidth=5;g.strokeStyle='rgba(4,6,10,.35)';g.strokeText(t,x,y);g.lineWidth=2.6;g.strokeStyle='rgba(4,6,10,.92)';g.strokeText(t,x,y);g.fillStyle='#fff';g.fillText(t,x,y)};
+  const names=(g,pts,w,min,room=1,big=[])=>{const {focus}=p.current;
+    g.globalAlpha=1;g.textBaseline='middle';g.lineJoin='round';const boxes=pts.filter(q=>q.p>1).map(q=>[q.x-q.core,q.y-q.core,q.x+q.core,q.y+q.core]);
+    for(const q of big){g.font=`600 ${q.size}px Inter,system-ui,sans-serif`;const tw=g.measureText(q.name).width,b=[q.x-tw/2-4,q.y-10,q.x+tw/2+4,q.y+10];if(boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]))continue;boxes.push(b);g.globalAlpha=.9;halo(g,q.name,q.x-tw/2,q.y);g.globalAlpha=1}
+    for(const q of pts.filter(q=>q.p||!focus&&q.c.population>=min).sort((a,b)=>b.p-a.p||(focus?b.t-a.t:b.c.population-a.c.population))){g.font=q.c.population>=5e6||q.p>1?'600 13px Inter,system-ui,sans-serif':'500 12px Inter,system-ui,sans-serif';const tw=g.measureText(q.c.name).width,x=q.x+q.core+6,b=[x-2,q.y-9,x+tw+2,q.y+9];
       if(q.p<2&&(b[2]>w-4||boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1])||pts.filter(o=>o!==q&&o.x+o.core>b[0]&&o.x-o.core<b[2]&&o.y+o.core>b[1]&&o.y-o.core<b[3]).length>=room))continue;
-      boxes.push(b);g.strokeStyle='#090b10d9';g.lineWidth=3.5;g.strokeText(q.c.name,x,q.y);g.fillStyle='#f3f4f6';g.fillText(q.c.name,x,q.y)}};
+      boxes.push(b);halo(g,q.c.name,x,q.y)}};
   const context=()=>{const el=cv.current;if(!el)return null;const w=el.clientWidth,h=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(!w||!h)return null;
     if(el.width!==Math.round(w*dpr)||el.height!==Math.round(h*dpr)){el.width=Math.round(w*dpr);el.height=Math.round(h*dpr)}
     const g=el.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);return {g,w,h}};
@@ -453,8 +482,9 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
     fill({type:'Sphere'},sea);line(d3.geoGraticule10(),'rgba(255,255,255,.04)',1);
     if(WORLD){fill(WORLD.land,'#2a2f3b');line(WORLD.borders,'#11141c',.8)}
     line({type:'Sphere'},'rgba(255,255,255,.16)',1);
-    const mid=[-st.rot[0],-st.rot[1]],crowd=Math.min(1,(220/Math.max(1,cities.length))**.35),zf=Math.max(.74,Math.min(1.3,.8+(k-1)*.34))*(w<520?.88:1)*(crowd+(1-crowd)*Math.max(0,Math.min(1,(k-1)/3))); // more cities, smaller markers until you zoom in
-    const pts=cities.filter(c=>flatMap||d3.geoDistance([c.lng,c.lat],mid)<1.5).map(c=>{const v=val(c,codes,metric),t=scale.t(v),xy=proj([c.lng,c.lat]),e=st.grow.get(c.id)||0;return {c,v,t,x:xy[0],y:xy[1],e,p:pri(c),core:(4.2+3.8*t)*zf*(1+.45*e)}}).filter(q=>q.x>-40&&q.y>-40&&q.x<w+40&&q.y<h+40).sort((a,b)=>b.p-a.p||b.t-a.t);
+    const mid=[-st.rot[0],-st.rot[1]],crowd=Math.min(1,(220/Math.max(1,Math.min(2300,cities.length)))**.35),zf=Math.max(.74,Math.min(1.3,.8+(k-1)*.34))*(w<520?.88:1)*(crowd+(1-crowd)*Math.max(0,Math.min(1,(k-1)/3))); // more cities, smaller markers until you zoom in
+    const least=cities.length<=300?0:k<1.35?(flatMap?4e5:1.5e6):k<2?4e5:k<4?1.2e5:0,low=1.1*Math.PI/Math.max(1,k);
+    const pts=cities.filter(c=>c.population>=least||pri(c)).filter(c=>!flatMap&&k>2&&d3.geoDistance([c.lng,c.lat],mid)>low?false:flatMap||d3.geoDistance([c.lng,c.lat],mid)<1.5).map(c=>{const v=val(c,codes,metric),t=scale.t(v),xy=proj([c.lng,c.lat]),e=st.grow.get(c.id)||0;return {c,v,t,x:xy[0],y:xy[1],e,p:pri(c),core:(4.2+3.8*t)*zf*(1+.45*e)}}).filter(q=>q.x>-40&&q.y>-40&&q.x<w+40&&q.y<h+40).sort((a,b)=>b.p-a.p||b.t-a.t);
     // where cores would collide, the lower one becomes a compact pin so every city stays visible
     const cells=new Map(),S=30,near=(q,f)=>{const a=Math.floor(q.x/S),b=Math.floor(q.y/S);for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++)if(cells.get(i*4096+j)?.some(f))return true;return false}; // only neighbors are compared
     for(const q of pts){q.mini=!q.p&&near(q,o=>Math.hypot(o.x-q.x,o.y-q.y)<(o.core+q.core)*1.15);if(q.mini)q.core=Math.min(q.core,3*Math.max(1,zf));else{const k=Math.floor(q.x/S)*4096+Math.floor(q.y/S);cells.has(k)?cells.get(k).push(q):cells.set(k,[q])}}
@@ -465,51 +495,70 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
       g.beginPath();g.arc(q.x,q.y,q.core+1,0,7);g.fillStyle='#090b10';g.fill();
       g.beginPath();g.arc(q.x,q.y,q.core,0,7);g.fillStyle=col;g.fill();
       if(q.p>1||q.e){g.beginPath();g.arc(q.x,q.y,q.core+1.5,0,7);g.strokeStyle='#f3f4f6';g.lineWidth=1.5;g.stroke()}}
-    names(g,pts,w,k<1.6?1e7:k<2.8?4e6:0);
+    names(g,pts,w,k<1.6?8e6:k<2.8?3e6:k<4?1e6:k<7?2e5:0,k<2.8?4:2);
   };
 
   /* ----- 3D Earth: dots, needles and heat live in WebGL; only names are drawn on the clear canvas above it ----- */
+  // a city shows if it is big enough for this height, near enough to the middle of the view, or singled out by a filter
+  const shown=(d,u)=>st.special?.has(d.id)||d.c.population>=st.floor&&d.u[0]*u[0]+d.u[1]*u[1]+d.u[2]*u[2]>st.reach;
+  const single=()=>{const {focus,sel,pins}=p.current;st.special=new Set([...(focus&&focus.size<=400?focus:[]),...pins,sel,st.hover].filter(Boolean))};
+  // the floor for the current height; a short list (a small region, a rare search) is shown whole
+  const step=alt=>{const f=(st.rows?.length||0)<=300?0:floorOf(alt);if(f===st.floor)return false;st.floor=f;st.drop={from:E.floor.value,to:f?Math.log10(f):4,at:performance.now()};return true};
   const kNow=()=>{const el=cv.current;return el?fitAlt(el.clientWidth,el.clientHeight)/E.g.pointOfView().altitude:1};
   // restyled only when the figures or the filter change, never while the globe just turns or zooms
   const beacons=useCallback(()=>{
-    const {cities,codes,metric,scale,focus,heat,pool}=p.current,alt=E.g.pointOfView().altitude;E.size.value=st.size=sizeAt(alt);
-    const rowOf=c=>{let d=E.data.get(c.id);if(!d)E.data.set(c.id,d={id:c.id,built:.3});if(d.lat!==c.lat||d.lng!==c.lng)d.u=unit(c.lat,c.lng);return Object.assign(d,{c,lat:c.lat,lng:c.lng})};
-    const rows=cities.map(c=>{const v=val(c,codes,metric),t=scale.t(v),o=d3.rgb(HEAT(Math.round(t*20)/20));
-      return Object.assign(rowOf(c),{t,weight:v,color:o.formatRgb(),rgb:[linear(o.r/255),linear(o.g/255),linear(o.b/255),focus&&!focus.has(c.id)?.3:1],wide:.25+t*.2})});
-    st.rows=rows;st.min=labelMin(alt);
-    if(E.dots)E.dots.visible=!heat;if(E.needles)E.needles.visible=!heat;
-    if(heat)heatOn(E,rows,()=>{marks();kick()});
-    else{heatOff(E);if(!restyle(E,rows)){const every=new Map([...pool,...cities].map(c=>[c.id,c]));E.dots=null;E.g.pointsData([...every.values()].map(c=>({...rowOf(c)})))}} // built once, with every city in it
+    const {cities,codes,metric,scale,focus,heat}=p.current,alt=E.g.pointOfView().altitude;E.size.value=st.size=sizeAt(alt);
+    const rowOf=c=>{let d=E.data.get(c.id);if(!d||d.lat!==c.lat||d.lng!==c.lng)E.data.set(c.id,d={id:c.id,lat:c.lat,lng:c.lng,u:unit(c.lat,c.lng),p:polar(c.lat,c.lng),log:Math.log10(c.population),px:dotOf(c.population)});d.c=c;return d};
+    const rows=cities.map(c=>{const v=val(c,codes,metric),t=scale.t(v),d=rowOf(c),o=TONES[Math.round(t*20)];d.t=t;d.weight=v;d.color=o.css;d.rgb=focus&&!focus.has(c.id)?o.dim:o.rgb;return d}).sort((a,b)=>b.c.population-a.c.population);
+    st.rows=rows;st.byId=new Map(rows.map(d=>[d.id,d]));st.min=labelMin(alt);step(alt);
+    if(E.dots)E.dots.visible=!heat;if(E.needles)E.needles.visible=!heat&&alt>NEEDLES_FROM;
+    if(heat)heatOn(E,rows,()=>{marks();kick()});else heatOff(E);
+    paint();
     needles();marks();
   },[]);
+  // which cities are singled out decides which dots ignore the zoom; hovering alone changes nothing here, the beacon covers it
+  const paint=()=>{if(!st.rows)return;single();if(!E.dots||E.dots.max<st.rows.length){E.dots?.removeFromParent();E.dots=makeDots(E,Math.max(st.rows.length,p.current.pool.length));if(E.dots)E.dots.visible=!p.current.heat}if(E.dots)setDots(E,st.rows,st.special)};
   // needles for the highest cities, and for the chosen, pinned and highlighted ones
-  const needles=()=>{const {focus,heat}=p.current;if(!st.rows)return;const top=new Set([...st.rows].sort((a,b)=>b.weight-a.weight).slice(0,Math.min(NEEDLES,Math.ceil(st.rows.length/2))));let more=0;
-    st.up=st.rows.filter(d=>top.has(d)||pri(d.c)>1||pri(d.c)&&++more<=NEEDLES);const on=new Set(st.up);for(const d of st.rows)d.up=on.has(d);if(!heat)setNeedles(E,st.up);st.dirty=true};
+  const needles=()=>{const {heat}=p.current;if(!st.rows)return;const on=st.rows.filter(d=>d.c.population>=st.floor||st.special?.has(d.id)),best=on.sort((a,b)=>b.weight-a.weight).slice(0,Math.min(NEEDLES,Math.ceil(on.length/2)));
+    for(const d of st.up||[])d.up=false;st.up=best;for(const d of best)d.up=true;if(!heat)setNeedles(E,best);st.dirty=true};
   // sharp SVG beacons over the hovered, selected and pinned cities; each keeps its element, so the pulse does not start over
   const marks=()=>{if(!st.rows||!p.current.is3d)return;const {sel,pins}=p.current,list=[];
-    for(const d of st.rows){const kind=d.id===sel?'chosen':d.id===st.hover?'over':pins.includes(d.id)?'pinned':null;if(!kind)continue;
+    for(const id of new Set([sel,st.hover,...pins])){const d=st.byId.get(id),kind=id===sel?'chosen':id===st.hover?'over':'pinned';if(!d)continue;
       let b=E.beacons.get(d.id);if(!b)E.beacons.set(d.id,b={id:d.id});Object.assign(b,{lat:d.lat,lng:d.lng,alt:top3(d),kind,color:d.color});lookOf(b);list.push(b)}
     E.g.htmlElementsData(list);st.dirty=true};
-  const spot=()=>{needles();marks()};
+  const spot=()=>{single();marks()};
   // follow the camera height: one number for all dots and needles, and the relief in heat mode
   const resize=alt=>{const size=sizeAt(alt);if(size===st.size||!st.rows)return;E.size.value=size;
     if(p.current.heat){if(Math.abs(size/st.size-1)<.03)return;if(E.heatMesh){flatten(E,size);marks()}}st.size=size;st.dirty=true};
-  // new dots get their shader, and everything except the globe itself stops answering the pointer
-  const tidy=()=>{if(isDraggingRef.current&&E.dots)return;let fresh=null;E.g.scene().traverse(o=>{if(o.__globeObjType==='path')E.lines=o.parent;if(o.__globeObjType==='points'&&o.__data?.length&&!o.shape)fresh=o;
+  // the markers wait until globe.gl has made its scene, and everything except the globe itself stops answering the pointer
+  const tidy=()=>{if(isDraggingRef.current&&E.dots)return;E.g.scene().traverse(o=>{if(o.__globeObjType==='path')E.lines=o.parent;
     if(o.isMesh||o.isLine||o.isLineSegments||o.isPoints)if(!o.mute&&o.__globeObjType!=='globe'&&o.parent?.__globeObjType!=='globe'){o.mute=true;o.raycast=()=>{}}});
-    if(fresh){dressDots(E,fresh,fresh.__data);E.dots=fresh;fresh.visible=!p.current.heat;restyle(E,st.rows);if(!E.needles||E.needles.geometry.getAttribute('position').count<fresh.__data.length*4){E.needles?.removeFromParent();E.needles=makeNeedles(E,fresh,fresh.__data.length)}if(E.needles)E.needles.visible=fresh.visible;setNeedles(E,st.up||[])}};
+    if(!E.dots)paint();if(!E.needles&&(E.needles=makeNeedles(E,NEEDLES))){E.needles.visible=!p.current.heat&&E.g.pointOfView().altitude>NEEDLES_FROM;setNeedles(E,st.up||[])}};
   const top3=d=>p.current.heat?(E.heatAt?E.heatAt(d.lat,d.lng)+.003:.03):DOT_ALT;
+  // country names, as on any atlas: the largest from space, smaller ones from closer, none once a single region fills the screen
+  const lands=(G,pov,u,edge,w,h)=>{if(!WORLD||pov.altitude<.45||pov.altitude>3)return [];const least=pov.altitude>1.8?.045:pov.altitude>1?.012:.0025,out=[];
+    for(const o of WORLD.names??=landNames()){if(o.size<least)break;if(o.u[0]*u[0]+o.u[1]*u[1]+o.u[2]*u[2]<Math.max(edge,.45))continue;const a=G.getScreenCoords(o.lat,o.lng,0);if(a.x>40&&a.y>20&&a.x<w-40&&a.y<h-20)out.push({name:o.name,x:a.x,y:a.y,size:o.size>.045?15:13})}
+    return out};
+  // the small print of a map: camera height, position and a scale bar, written straight into the page
+  const readout=(pov,h)=>{const o=st.read,t=performance.now();if(!o||!o.offsetParent)return;clearTimeout(st.readLater);if(isDraggingRef.current||t-(st.readAt||0)<150){st.readLater=setTimeout(()=>readout(E.g.pointOfView(),h),160);return}st.readAt=t; // never while the globe is held, and a few times a second otherwise
+    const miles=/^en-(US|GB)$/.test(navigator.language),unitKm=miles?1.609344:1,km=pov.altitude*6371,per=km*2*Math.tan(25*Math.PI/180)/h/unitKm,n=[5e3,2e3,1e3,500,200,100,50,20,10,5,2,1].find(n=>n/per<=90)||1,name=miles?'mi':'km',deg=(v,a,b)=>Math.abs(v).toFixed(2)+'° '+(v<0?b:a);
+    o.children[0].textContent=`${int(Math.round(km/unitKm))} ${name} up`;o.children[1].textContent=`${deg(pov.lat,'N','S')}, ${deg(pov.lng,'E','W')}`;o.children[2].style.width=Math.round(n/per)+'px';o.children[3].textContent=`${int(n)} ${name}`};
   const draw3d=()=>{
     const {g:G}=E,pov=G.pointOfView(),el=cv.current,w=el.clientWidth,h=el.clientHeight,sig=[pov.lat.toFixed(3),pov.lng.toFixed(3),pov.altitude.toFixed(4),w,h].join();
-    resize(pov.altitude);if(E.on===undefined||(E.on&&navigator.onLine===false))tile(E,pov.altitude);if(E.lines)E.lines.visible=pov.altitude>.45; // the simple border lines are too coarse for a close view
+    resize(pov.altitude);
+    if(st.drop){const f=st.drop,e=still?1:Math.min(1,(performance.now()-f.at)/420);E.floor.value=f.from+(f.to-f.from)*e;if(e===1)st.drop=null} // smaller towns come in largest first
+    {const a=polar(pov.lat,pov.lng),e=E.eye.value;e.x=a[0];e.y=a[1];e.z=a[2];st.reach=E.reach.value=reachOf(pov.altitude,w/h);E.px.value=closer(pov.altitude)*Math.min(devicePixelRatio||1,2);if(E.needles)E.needles.visible=!p.current.heat&&pov.altitude>NEEDLES_FROM}
+    if(E.on===undefined||(E.on&&navigator.onLine===false))tile(E,pov.altitude);if(E.lines)E.lines.visible=pov.altitude>.45; // the simple border lines are too coarse for a close view
     if(!(st.tick=((st.tick||0)+1)%12)||st.dirty){tidy();if(!isDraggingRef.current)E.trim?.()}
     if(sig===st.sig&&!st.dirty)return;st.sig=sig;st.dirty=performance.now()<(st.settle||0);
-    const x=context();if(!x)return;const {g}=x,{focus,heat}=p.current,u=unit(pov.lat,pov.lng),edge=Math.cos(Math.acos(1/(1+pov.altitude))-.02),min=st.min,pts=[],px=pxPerUnit(pov.altitude,h)*1.7453*st.size;
-    for(const d of st.rows||[]){const c=d.c,pr=pri(c);if(!pr&&(focus||c.population<min)||d.u[0]*u[0]+d.u[1]*u[1]+d.u[2]*u[2]<edge)continue;
-      const a=G.getScreenCoords(d.lat,d.lng,top3(d));if(a.x<-40||a.y<-40||a.x>w+40||a.y>h+40)continue;
-      const b=pr>1?11:st.pinned?.has(c.id)?8:0;pts.push({c,t:d.t,x:a.x,y:a.y,p:pr,b,core:Math.max(b,heat?2.5:d.wide*px)})}
+    const x=context();if(!x)return;const {g}=x,{focus,heat}=p.current,u=unit(pov.lat,pov.lng),edge=Math.cos(Math.acos(1/(1+pov.altitude))-.02),min=st.min,pts=[],grow=closer(pov.altitude);readout(pov,h);
+    const one=(d,pr)=>{if(d.u[0]*u[0]+d.u[1]*u[1]+d.u[2]*u[2]<edge)return;
+      const a=G.getScreenCoords(d.lat,d.lng,top3(d));if(a.x<-40||a.y<-40||a.x>w+40||a.y>h+40)return;
+      const b=pr>1?11:st.pinned?.has(d.id)?8:0;pts.push({c:d.c,t:d.t,x:a.x,y:a.y,p:pr,b,core:Math.max(b,heat?2.5:d.px*grow)})};
+    for(const id of st.special||[]){const d=st.byId?.get(id);if(d)one(d,pri(d.c))}
+    if(!focus)for(const d of st.rows||[]){if(d.c.population<min||pts.length>240)break;if(!st.special?.has(d.id)&&shown(d,u))one(d,0)} // largest first, so the loop ends early
     if(heat)for(const q of pts)if(!q.b){g.beginPath();g.arc(q.x,q.y,2,0,7);g.fillStyle='#f3f4f6';g.fill();g.strokeStyle='#090b10cc';g.lineWidth=1;g.stroke()} // in heat mode a small dot shows where a named city is
-    names(g,pts,w,0,3);
+    names(g,pts,w,0,3,focus?[]:lands(G,pov,u,edge,w,h));
   };
   /* the nearest city under the pointer. The point on the globe's surface comes first; its reach is an angle that shrinks with the
      camera height, about 10 pixels for a mouse and 20 for a finger. The lower part of a needle counts too. */
@@ -517,7 +566,7 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
     const at=E.g.toGlobeCoords(x,y);if(!at)return null;const {altitude,lat,lng}=E.g.pointOfView(),{heat}=p.current,u=unit(at.lat,at.lng),v=unit(lat,lng),px=touch?20:10;
     const el=cv.current,R=Math.min(el.clientWidth,el.clientHeight),reach=Math.min(.12,px*altitude*.93/el.clientHeight),facing=Math.max(.25,u[0]*v[0]+u[1]*v[1]+u[2]*v[2]);
     let best=null,bd=1e9;
-    for(const d of st.rows||[]){const dot=d.u[0]*u[0]+d.u[1]*u[1]+d.u[2]*u[2],rise=heat||!d.up?0:needleOf(d.t)*st.size*.6,lean=rise*Math.sqrt(1-facing*facing)/facing*1.15;if(dot<Math.cos(Math.min(1.2,reach/facing+lean)))continue;
+    for(const d of st.rows||[]){if(d.c.population<st.floor&&!st.special?.has(d.id)||!shown(d,v))continue;const dot=d.u[0]*u[0]+d.u[1]*u[1]+d.u[2]*u[2],rise=heat||!d.up||altitude<NEEDLES_FROM?0:needleOf(d.t)*st.size*.6,lean=rise*Math.sqrt(1-facing*facing)/facing*1.15;if(dot<Math.cos(Math.min(1.2,reach/facing+lean)))continue;
       const b=E.g.getScreenCoords(d.lat,d.lng,0),a=rise?E.g.getScreenCoords(d.lat,d.lng,rise):b,n=Math.min(Math.hypot(b.x-x,b.y-y),far({x:a.x,y:a.y,bx:b.x,by:b.y},x,y)+3); // the dot itself counts for more than its needle
       if(n<px+1&&n<bd){bd=n;best={c:d.c,x:b.x,y:b.y}}}
     return best};
@@ -572,12 +621,13 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
     c.addEventListener('start',start);c.addEventListener('end',end);E.el.addEventListener('wheel',wheel,{capture:true,passive:false});E.wheelTo=surface;
     return()=>{c.removeEventListener('start',start);c.removeEventListener('end',end);E.el.removeEventListener('wheel',wheel,{capture:true});isDraggingRef.current=false;wheelRef.current.left=0}},[is3d]);
   useEffect(()=>{if(is3d){st.settle=performance.now()+150;beacons()}},[is3d,heat,cities,codes,metric,scale,focus]);
-  const pinKey=pins.join();useEffect(()=>{st.pinned=new Set(pins);if(is3d)spot()},[is3d,heat,cities,sel,pinKey]);
+  const pinKey=pins.join();useEffect(()=>{st.pinned=new Set(pins);if(is3d){paint();spot()}},[is3d,heat,cities,sel,pinKey]);
   useEffect(()=>{if(!is3d)return;E.onPick=e=>{st.picked=performance.now();const q=hit(e);if(q)onSel(q.c.id)};return()=>{E.onPick=null}});
   /* ----- day or night, country shading and travel arcs ----- */
   // arcs follow the filter: on for infectious codes, off for the rest; the pill overrides that until the filter changes
   const codeKey=codes.join();useEffect(()=>setArcs(infectious),[codeKey]);
-  const shade=()=>{let f=Math.round(Math.max(0,Math.min(1,(E.g.pointOfView().altitude-NEAR)/(MACRO-NEAR)))*12)/12,a=SKINS[E.night?'night':'day'].fill*(p.current.heat?0:f);f=p.current.heat?0:f;st.fade=f;
+  const shade=()=>{let f=Math.round(Math.max(0,Math.min(1,(E.g.pointOfView().altitude-NEAR)/(MACRO-NEAR)))*12)/12,plainEarth=p.current.heat||p.current.codes.length===ICD.size,a=SKINS[E.night?'night':'day'].fill*(plainEarth?0:f);f=plainEarth?0:f; // the first view is the Earth itself; a chosen category or condition shades the countries
+    st.fade=f;
     // once faded out, stop drawing the countries altogether (the border lines stay), so close views cost no more than before
     const prep=()=>{E.g.scene().traverse(o=>{if(o.__globeObjType==='polygon'&&o.parent){E.lands=o.parent;o.traverse(x=>[x.material].flat().forEach(m=>{if(m)m.forceSinglePass=true}))}});if(E.lands)E.lands.visible=st.fade>0};prep();clearTimeout(E.later);E.later=setTimeout(prep,500);if(!f)return;
     E.g.polygonCapColor(d=>{const v=st.rates?.get(d.country);return v==null||a<.01?NONE:tint(p.current.scale.color(v),+a.toFixed(3))})};
@@ -586,7 +636,7 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
     const m=new Map();for(const c of pool){const o=m.get(c.country)||[0,0,0,0],v=val(c,codes,metric);m.set(c.country,[o[0]+v*c.population,o[1]+c.population,o[2]+v,o[3]+1])}
     st.rates=new Map([...m].map(([k,[a,b,s,n]])=>[k,metric==='rate'?a/b:s/n]));shade();
     E.onAlt=alt=>{if(alt===altRef.current)return;altRef.current=alt;tile(E,alt); // turning does not change the height, so it stops here; React hears only of the step between plain picture and tiles
-      const m=labelMin(alt);if(m!==st.min){st.min=m;st.dirty=true}if(heat)return; // names change in steps, at 1.35, 0.75, 0.4 and 0.2
+      const m=labelMin(alt);if(m!==st.min){st.min=m;st.dirty=true}if(step(alt)&&!heat)needles();if(heat)return; // names and cities change in steps
       if(Math.round(Math.max(0,Math.min(1,(alt-NEAR)/(MACRO-NEAR)))*12)/12!==st.fade)shade()};return()=>{E.onAlt=null}},[is3d,heat,night,pool,codes,metric,scale]);
   useEffect(()=>{if(!is3d||!arcs)return;const hub=HUBS.map(n=>pool.find(c=>c.name===n)),near=new Set(cities.map(c=>c.id)),col=c=>tint(scale.color(val(c,codes,metric)),.75);
     E.g.arcsData(ROUTES.map(([i,j],n)=>[hub[i],hub[j],n]).filter(([a,b])=>a&&b&&(near.has(a.id)||near.has(b.id))).map(([a,b,n])=>({aLat:a.lat,aLng:a.lng,bLat:b.lat,bLng:b.lng,gap:(n*.37)%1,color:[col(a),col(b)]})));
@@ -611,7 +661,7 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   const ptr=useRef(new Map()).current;
   const point=e=>{const q=hit(e),id=q?.c.id||null;if(id===st.hover)return;st.hover=id;if(p.current.is3d)spot();cv.current.classList.toggle('hot',!!q);if(host.current)host.current.firstChild?.querySelector('canvas')?.classList.toggle('hot',!!q);
     if(q&&p.current.spin&&!p.current.is3d)setSpin(false); // the 3D globe only pauses, and turns again once the pointer leaves
-    const W=cv.current.clientWidth,H=cv.current.clientHeight;const off=new DOMMatrix(getComputedStyle(cv.current.parentElement).transform).e,L=Math.max(0,-off)+8;setTip(q?{id,x:q.x+290>Math.min(W,innerWidth-off-Math.max(0,-off*2))?Math.max(L,q.x-284):q.x+20,y:Math.max(8,Math.min(H-300,q.y-90))}:null);kick()};
+    const W=cv.current.clientWidth,H=cv.current.clientHeight;const off=new DOMMatrix(getComputedStyle(cv.current.parentElement).transform).e,L=Math.max(0,-off)+8;setTip(q?{id,x:q.x+290>Math.min(W,innerWidth-off-Math.max(0,-off*2))?Math.max(L,q.x-284):q.x+20,y:Math.max(80,Math.min(H-372,q.y-90))}:null);kick()};
   const leave=()=>{st.over=null;if(st.hover){st.hover=null;if(p.current.is3d)spot()}setTip(null);kick()};
   const down=e=>{try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}ptr.set(e.pointerId,[e.clientX,e.clientY]);st.moved=ptr.size>1?99:0;st.fly=null;setTip(null)};
   const move_=e=>{
@@ -636,15 +686,15 @@ function Globe({cities,codes,metric,scale,sel,pins,onSel,region,focus,label,all,
   const tool=(n,name,fn,pressed)=>html`<button class="icon" id=${pressed==null?undefined:n==='route'?'arcs-toggle':'night-toggle'} aria-label=${name} title=${name} aria-pressed=${pressed} onClick=${fn}><${Icon} n=${n}/></button>`;
   return html`<section class="stage" aria-label="City map"><div class="world">
     ${is3d&&html`<div ref=${host} id="globe-3d" style=${{position:'absolute',inset:0}} onPointerDown=${down3} onPointerMove=${move3} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave}/>`}
-    <canvas ref=${cv} id="globe-canvas" style=${{pointerEvents:is3d?'none':'auto'}} tabIndex="0" role="img" aria-label="World map of ${cities.length} cities. Arrow keys rotate, plus and minus zoom. The rankings table lists the same cities." onPointerDown=${down} onPointerMove=${move_} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onKeyDown=${key}/>
+    <canvas ref=${cv} id="globe-canvas" style=${{pointerEvents:is3d?'none':'auto'}} tabIndex="0" role="img" aria-label="World map of ${cities.length} cities; smaller ones appear as you zoom in. Arrow keys rotate, plus and minus zoom. The rankings table lists the same cities." onPointerDown=${down} onPointerMove=${move_} onPointerUp=${up} onPointerCancel=${e=>ptr.delete(e.pointerId)} onPointerLeave=${leave} onKeyDown=${key}/>
     ${tc&&html`<div class="tip num" key=${tc.id} style=${{left:tip.x,top:tip.y}}><div class="row"><h3>${tc.name}</h3></div><span class="mute">${tc.country}</span>
       <div class="row"><span class="mute">Population</span><b>${short(tc.population)}</b></div><div class="row"><span class="mute">Air quality</span><${Air} v=${tc.pm25} note/></div><div class="row"><span class="mute">Rate per 100k</span><b>${int(sum(tc,codes))}</b></div>${metric==='total'&&html`<div class="row"><span class="mute">Estimated cases</span><b>${short(val(tc,codes,'total'))}</b></div>`}
       ${top&&html`<hr/><div class="lab">Top condition</div><b>${top.condition_name}</b><div class="row"><${Code} c=${top.icd10_code}/><span>${int(top.rate_per_100k)} per 100k</span></div>`}</div>`}</div>
-    ${is3d&&tiled&&html`<p class="credit">${night&&CARTO_KEY?html`© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, © <a href="https://carto.com/attribution/" target="_blank" rel="noopener">CARTO</a>`:html`<a href="https://www.esri.com" target="_blank" rel="noopener">Powered by Esri</a>. Sources: Esri, Vantor, Earthstar Geographics, and the GIS User Community`}</p>`}
+    ${is3d&&html`<div class="mapline"><p class="readout num" aria-hidden="true" ref=${el=>{st.read=el}}><span/><span/><i/><span/></p>${tiled&&html`<p class="credit">${night&&CARTO_KEY?html`© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, © <a href="https://carto.com/attribution/" target="_blank" rel="noopener">CARTO</a>`:html`<a href="https://www.esri.com" target="_blank" rel="noopener">Powered by Esri</a>. Sources: Esri, Vantor, Earthstar Geographics, and the GIS User Community`}</p>`}</div>`}
     <div class="tools"><div class="stack">${tool('plus','Zoom in',()=>zoom(1.4))}${tool('minus','Zoom out',()=>zoom(1/1.4))}${tool('reset','Reset view',()=>{const c=CENTER[region];fly(c[0],flatMap?0:c[1],1)})}</div>
       ${!flatMap&&html`<div class="stack">${tool(spin?'pause':'play',spin?'Stop rotation':'Start rotation',()=>setSpin(!spin))}${is3d&&tool(night?'sun':'moon',night?'Switch to day':'Switch to night',()=>setNight(!night),night)}${is3d&&tool('route','Flight / Spread Arcs',()=>setArcs(!arcs),arcs)}</div>`}</div>
     <div class="legend"><b>${label}</b><${Hint} k=${helpFor(metric,codes)}>${metric==='rate'?'Rate per 100,000 residents':'Total cases'}<//><i style=${heat?{background:HOTBAR}:null}/><div class="steps"><span>Lower Burden</span><span>Moderate</span><span>Higher Burden</span></div>${!heat&&html`<div class="nums"><span>${show(scale.a,metric)}</span><span>${show(scale.mid,metric)}</span><span>${show(scale.b,metric)}</span></div>`}
-      ${note&&html`<p class="wide-only">${note}</p>`}${heat&&html`<p>Values of nearby cities add up, so areas with many cities read darker.</p>`}${is3d&&!heat&&html`<p class="wide-only">From afar, countries show their cities’ average.</p>`}${is3d&&arcs&&html`<p>Arcs are example travel links, not tracked spread.</p>`}</div>
+      ${note&&html`<p class="wide-only">${note}</p>`}${heat&&html`<p>Values of nearby cities add up, so areas with many cities read darker.</p>`}${is3d&&!heat&&html`<p class="wide-only">Zoom in to uncover smaller cities.${codes.length<ICD.size?' Countries are shaded with their cities’ average.':''}</p>`}${is3d&&arcs&&html`<p>Arcs are example travel links, not tracked spread.</p>`}</div>
   </section>`;
 }
 
@@ -675,12 +725,12 @@ const Mark=()=>html`<svg class="mark" aria-hidden="true" viewBox="0 0 512 512" w
 
 /* ---------- daily briefing ----------
    Headlines come from window.HEALTH_NEWS, which daily_update.py writes into data.js. Without any, nothing is drawn. */
-const NEWS=(Array.isArray(window.HEALTH_NEWS)?window.HEALTH_NEWS:[]).filter(n=>n&&typeof n.title==='string'&&n.title&&/^(WHO|CDC)$/.test(n.source)&&/^https:\/\/([\w-]+\.)*(who\.int|cdc\.gov)\//.test(n.url)).slice(0,8);
+const NEWS=(Array.isArray(window.HEALTH_NEWS)?window.HEALTH_NEWS:[]).filter(n=>n&&typeof n.title==='string'&&n.title&&/^(WHO|CDC|NIH)$/.test(n.source)&&/^https:\/\/([\w-]+\.)*(who\.int|cdc\.gov|nih\.gov)\//.test(n.url)).slice(0,12);
 const dayOf=s=>{const d=/^\d{4}-\d\d-\d\d$/.test(s)?new Date(s+'T12:00:00Z'):null;return d&&!isNaN(d)?d.toLocaleDateString('en-US',{month:'short',day:'numeric',...(d.getUTCFullYear()===new Date().getFullYear()?{}:{year:'numeric'}),timeZone:'UTC'}):''};
 const useWide=px=>{const m=useMemo(()=>matchMedia(`(min-width:${px}px)`),[px]),[on,setOn]=useState(m.matches);useEffect(()=>{const f=()=>setOn(m.matches);f();m.addEventListener('change',f);return()=>m.removeEventListener('change',f)},[m]);return on};
 function Briefing({close}){
   const [i,setI]=useState(0),n=NEWS[i],go=k=>setI((i+k+NEWS.length)%NEWS.length);
-  return html`<section class=${'news'+(close?' strip':'')} aria-label="Daily briefing"><span class="lab">Daily Briefing</span><p aria-live="polite"><b class="src" title=${n.source==='WHO'?'World Health Organization':'Centers for Disease Control and Prevention'}>${n.source}</b><a href=${n.url} target="_blank" rel="noopener" title=${n.title}>${n.title}</a><time dateTime=${n.date}>${dayOf(n.date)}</time></p>
+  return html`<section class=${'news'+(close?' strip':'')} aria-label="Daily briefing"><span class="lab">Daily Briefing</span><p aria-live="polite"><b class="src" title=${{WHO:'World Health Organization',CDC:'Centers for Disease Control and Prevention',NIH:'National Institutes of Health'}[n.source]}>${n.source}</b><a href=${n.url} target="_blank" rel="noopener" title=${n.title}>${n.title}</a><time dateTime=${n.date}>${dayOf(n.date)}</time></p>
     ${NEWS.length>1&&html`<button class="icon" aria-label="Previous headline" title="Previous headline" onClick=${()=>go(-1)}><${Icon} n="left"/></button><button class="icon" aria-label="Next headline" title="Next headline" onClick=${()=>go(1)}><${Icon} n="right"/></button>`}
     ${close&&html`<button class="icon" aria-label="Hide the daily briefing" title="Hide for now" onClick=${close}><${Icon} n="x"/></button>`}</section>`;
 }
@@ -702,10 +752,10 @@ function standing(city,all){
 const EVERYDAY=['I25.10','I10','E11.9','J45.909','J44.9'];
 function gist(city,all){
   const codes=[...ICD.keys()],me=sum(city,codes),below=Math.round(d3.sum(all,c=>sum(c,codes)<me?1:0)/all.length*100),near=Math.abs(below-50)<=5;
-  const mids=(RANKS.get(all)||standing(city,all)&&RANKS.get(all)).mids??=Object.fromEntries(EVERYDAY.map(k=>[k,d3.median(all,c=>c.by[k]?.rate_per_100k)]));
-  const far=d3.greatest(EVERYDAY.filter(k=>mids[k]>0&&city.by[k]?.rate_per_100k>0).map(k=>({k,x:city.by[k].rate_per_100k/mids[k]})),o=>Math.abs(Math.log(o.x))),word=k=>{const n=ICD.get(k).name;return n==='COPD'?n:n.toLowerCase()};
-  const up=far&&far.x>1.1,down=far&&far.x<.9,rate=far?`${up?'higher':down?'lower':'typical'} ${word(far.k)} rates${up||down?' than the typical city':''}`:'',air=city.pm25<=5?'clean air that meets the WHO guideline':city.pm25<=15?'moderate air quality':city.pm25<=35?'elevated air pollution':'unhealthy air pollution';
-  return html`${city.name} has ${near?html`a <${Hint} k="burden">disease burden<//> close to the middle`:html`a ${below>50?'higher':'lower'} <${Hint} k="burden">disease burden<//> than ${Math.max(1,Math.min(99,below>50?below:100-below))}%`} of the cities tracked here, with ${rate}${!rate?'':up&&city.pm25<=5||down&&city.pm25>15?' but ':' and '}${air}.`}
+  const mids=(RANKS.get(all)||standing(city,all)&&RANKS.get(all)).mids??=Object.fromEntries(EVERYDAY.map(k=>[k,d3.median(all,c=>rate(c,k))]));
+  const far=d3.greatest(EVERYDAY.filter(k=>mids[k]>0&&rate(city,k)>0).map(k=>({k,x:rate(city,k)/mids[k]})),o=>Math.abs(Math.log(o.x))),word=k=>{const n=ICD.get(k).name;return n==='COPD'?n:n.toLowerCase()};
+  const up=far&&far.x>1.1,down=far&&far.x<.9,words=far?`${up?'higher':down?'lower':'typical'} ${word(far.k)} rates${up||down?' than the typical city':''}`:'',air=city.pm25<=5?'clean air that meets the WHO guideline':city.pm25<=15?'moderate air quality':city.pm25<=35?'elevated air pollution':'unhealthy air pollution';
+  return html`${city.name} has ${near?html`a <${Hint} k="burden">disease burden<//> close to the middle`:html`a ${below>50?'higher':'lower'} <${Hint} k="burden">disease burden<//> than ${Math.max(1,Math.min(99,below>50?below:100-below))}%`} of the cities tracked here, with ${words}${!words?'':up&&city.pm25<=5||down&&city.pm25>15?' but ':' and '}${air}.`}
 
 /* ---------- methodology and privacy ---------- */
 const CONTACT='victorzong2@gmail.com'; // shown publicly in the Methodology & Privacy drawer
@@ -716,7 +766,7 @@ function About({at,updated}){
   return html`<div class="prose">
     <section id="about-methodology"><h3>How the rates are made</h3>
       <p><b>Every rate on this site is a modeled estimate.</b> None is an official city count, and none was downloaded from the databases of the organizations below. Their published work sets the frame: which conditions to cover, how they are defined, and how burden broadly differs between regions.</p>
-      <p>For each of ${ICD.size} ICD-10 conditions, a city starts from the typical rate of its region. That rate is adjusted for the country, chiefly for infectious disease, and then for the city. Smaller cities are modeled from nearby cities and the pattern of their country.</p>
+      <p>For each of ${ICD.size} ICD-10 conditions, a city starts from the typical rate of its region. That rate is adjusted for the country, chiefly for infectious disease, and then for the city. Smaller cities are modeled from nearby cities and the pattern of their country. Populations of the largest cities cover their whole metro area, so a suburb listed separately is counted only once in every total.</p>
       <p>Rates are crude, for all ages, per 100,000 residents. Earlier years are back-casts that apply one yearly growth rate per region and category; they are not records. PM2.5 values are approximate annual means, not monitor readings.</p></section>
     <section><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><${Out} to=${u}>${n}<//>: ${d}</li>`)}</ul>
       <p>None of them has reviewed or endorsed this site. City names, positions and populations come mostly from <${Out} to="https://www.geonames.org">GeoNames<//> (CC BY 4.0).</p></section>
@@ -783,8 +833,8 @@ function Side({onVisit,city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,poo
       <div class="airbar" aria-hidden="true"><i style=${{left:Math.min(100,Math.sqrt(city.pm25/100)*100)+'%'}}/></div><p class="mute small">PM2.5 is ${city.pm25<=5?'within':(city.pm25/5).toFixed(1).replace('.0','')+' times'} the WHO annual guideline of 5 µg/m³. Modeled annual mean, not a monitor reading.</p>`}<//>
     <section class="cite"><p class="lab">Sources</p><p>${F.srcOf(city.conditions.map(x=>x.source)).join('; ')}. PM2.5 guideline: WHO, 2021. These are not official city statistics.</p><p>Updated ${when(updated)}.</p></section></div></aside>`;
 }
-const past=(c,codes,y)=>{let s=0;const src=y===NOW&&!c.base&&!c.orig?.base?c:today(c);for(const k of codes){const x=src.by[k];if(x)s+=x.rate_per_100k/(1+growth(c.region,x.category)/100)**(NOW-y)}return s};
-const standout=(c,median)=>{let b=null;for(const x of c.conditions){const m=median[x.icd10_code];if(m>0&&x.rate_per_100k>=50){const k=x.rate_per_100k/m;if(k>1.15&&(!b||k>b.k))b={x,k}}}return b};
+const past=(c,codes,y)=>{let s=0;const src=y===NOW&&!c.base&&!c.orig?.base?c:today(c);for(const k of codes)s+=rate(src,k)/(1+growth(c.region,ICD.get(k).category)/100)**(NOW-y);return s};
+const standout=(c,median)=>{let n=0,at=null;for(let i=0;i<CODES.length;i++){const m=median[CODES[i]],x=c.r[i];if(m>0&&x>=50&&x/m>1.15&&x/m>n){n=x/m;at=CODES[i]}}return at&&{x:headOf(c,at),k:n}};
 
 /* ---------- charts ---------- */
 function Tip({active,payload,label,metric,sum:tot,suffix=''}){
@@ -801,7 +851,7 @@ function StackBars({data,cats,metric,height,onPick,w=122}){
 }
 function Distribution({cities,codes,code,onCode}){
   const [tip,setTip]=useState(null);
-  const rows=useMemo(()=>codes.map(k=>{const v=cities.filter(c=>c.by[k]).map(c=>[c.by[k].rate_per_100k,c]).sort((a,b)=>a[0]-b[0]);if(!v.length)return null;const n=v.map(x=>x[0]);return {m:ICD.get(k),n,med:d3.median(n),lo:d3.quantile(n,.1),hi:d3.quantile(n,.9),max:v[v.length-1],src:v[v.length-1][1].by[k].source}}).filter(Boolean).sort((a,b)=>b.med-a.med),[cities,codes]);
+  const rows=useMemo(()=>codes.map(k=>{const v=cities.map(c=>[rate(c,k),c]).sort((a,b)=>a[0]-b[0]);if(!v.length)return null;const n=v.map(x=>x[0]);return {m:ICD.get(k),n,med:d3.median(n),lo:d3.quantile(n,.1),hi:d3.quantile(n,.9),max:v[v.length-1],src:v[v.length-1][1].by[k].source}}).filter(Boolean).sort((a,b)=>b.med-a.med),[cities,codes]);
   const x=v=>Math.max(0,Math.min(100,Math.log10(Math.max(1,v))/5*100));
   const at=(e,r)=>setTip({r,x:Math.min(e.clientX+16,innerWidth-336),y:Math.min(e.clientY+14,innerHeight-250)});
   return html`<div class="dist num" onPointerLeave=${()=>setTip(null)}><div class="axis"><span>Condition</span><span>Code</span><span class="ax sv">${['1','10','100','1K','10K','100K'].map(t=>html`<span key=${t}>${t}</span>`)}</span><span class="r">Median</span></div>
@@ -811,10 +861,10 @@ function Distribution({cities,codes,code,onCode}){
 function Analytics({year,all,list,regional,codes,cat,code,label,metric,onOpen,onCode}){
   const [end,setEnd]=useState('high');
   const inCat=useMemo(()=>CATS.map(k=>({...k,codes:codes.filter(c=>ICD.get(c).category===k.id)})).filter(k=>k.codes.length),[codes]);
-  const lead=cs=>k=>{let b=null;for(const c of k.codes){const v=d3.sum(cs,x=>(x.by[c]?.rate_per_100k||0)*x.population);if(!b||v>b.v)b={v,c}}const x=cs.find(x=>x.by[b.c])?.by[b.c];return x&&[k.id,{c:b.c,n:x.condition_name,s:x.source}]};
+  const lead=cs=>k=>{let b=null;for(const c of k.codes){const v=d3.sum(cs,x=>rate(x,c)*x.population);if(!b||v>b.v)b={v,c}}const x=cs[0]&&headOf(cs[0],b.c);return x&&[k.id,{c:b.c,n:x.condition_name,s:x.source}]};
   const leads=cs=>Object.fromEntries(inCat.map(lead(cs)).filter(Boolean));
   const bars=(end==='high'?list.slice(0,12):list.slice(-12).reverse()).map(c=>({id:c.id,name:c.name,lead:leads([c]),...Object.fromEntries(inCat.map(k=>[k.id,val(c,k.codes,metric)]))}));
-  const regions=REGIONS.map(r=>{const cs=all.filter(c=>c.region===r),pop=d3.sum(cs,c=>c.population);return {name:r,n:cs.length,lead:leads(cs),...Object.fromEntries(inCat.map(k=>{const t=d3.sum(cs,c=>val(c,k.codes,'total'));return [k.id,metric==='rate'?t/pop*1e5:t]}))}}).filter(r=>r.n).sort((a,b)=>d3.sum(inCat,k=>b[k.id]-a[k.id]));
+  const regions=REGIONS.map(r=>{const cs=solo(all.filter(c=>c.region===r)),pop=d3.sum(cs,c=>c.population);return {name:r,lead:leads(cs),...Object.fromEntries(inCat.map(k=>{const t=d3.sum(cs,c=>val(c,k.codes,'total'));return [k.id,metric==='rate'?t/pop*1e5:t]}))}}).filter(r=>inCat.some(k=>r[k.id])).sort((a,b)=>d3.sum(inCat,k=>b[k.id]-a[k.id]));
   const ck=inCat.map(k=>[k.name,k.color]),unit=metric==='rate'?'per 100,000 residents':'estimated cases';
   return html`<div class="view"><div class="charts">
     <section class="box"><header><div><h2>Top cities compared</h2><p class="mute small">${label}, ${unit}. Select a bar to open the city.</p></div><div class="seg"><button aria-pressed=${end==='high'} onClick=${()=>setEnd('high')}>Highest</button><button aria-pressed=${end==='low'} onClick=${()=>setEnd('low')}>Lowest</button></div></header>
@@ -852,7 +902,7 @@ async function saveFile(filename,data,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3);return 'saved'}
 
 /* ---------- app ---------- */
-const S={Hint,Pick,kmBetween,times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,hydrate,record,flag,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
+const S={City,rate,solo,Hint,Pick,kmBetween,times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
 const F=makeFeatures(S);
 const VIEWS=[['globe','globe','Globe'],['analytics','chart','Analysis'],['rankings','list','Rankings']];
 const viewOf=()=>{const h=location.hash.slice(1);return VIEWS.some(v=>v[0]===h)?h:null},wantsCompare=()=>location.hash==='#compare';
@@ -892,13 +942,13 @@ function App({boot}){
   const codes=useMemo(()=>code?[code]:qCodes||(cat==='All'?[...ICD.keys()]:[...ICD.values()].filter(m=>m.category===cat).map(m=>m.code)),[code,qCodes?.join(),cat,data]);
   const trendLabel=code||qCodes?.length===1?ICD.get(codes[0]).name:qCodes?`${qCodes.length} matching conditions`:cat==='All'?'All conditions':CAT[cat].name,label=trendLabel+(yearD<NOW?`, ${yearD}`:'');
   const regional=useMemo(()=>all.filter(c=>region==='All'||c.region===region),[all,region]);
-  const list=useMemo(()=>{const s=byCity?new Set(found.cities):null;return miss?[]:regional.filter(c=>(!s||s.has(c.id))&&codes.some(k=>c.by[k])).sort((a,b)=>val(b,codes,metric)-val(a,codes,metric))},[regional,found,miss,codes,metric]);
+  const list=useMemo(()=>{const s=byCity?new Set(found.cities):null;return miss?[]:regional.filter(c=>!s||s.has(c.id)).sort((a,b)=>val(b,codes,metric)-val(a,codes,metric))},[regional,found,miss,codes,metric]);
   const scale=useScale(data.cities,codes,metric),city=all.find(c=>c.id===sel)||null;
   const focus=useMemo(()=>byCity||miss?new Set(list.map(c=>c.id)):code||qCodes?new Set(list.slice(0,10).map(c=>c.id)):null,[list,code,qCodes?.join(),byCity,miss]);
-  const median=useMemo(()=>Object.fromEntries([...ICD.keys()].map(k=>[k,d3.median(all.filter(c=>c.by[k]),c=>c.by[k].rate_per_100k)])),[all]);S.median=median;
+  const median=useMemo(()=>Object.fromEntries(CODES.map(k=>[k,d3.median(all,c=>rate(c,k))])),[all]);S.median=median;
   useEffect(()=>{if(!list.length)setSel(null)},[list]); // the friendly no-match message takes the drawer's place
-  const pop=d3.sum(list,c=>c.population),cases=d3.sum(list,c=>val(c,codes,'total'));
-  const baseList=useMemo(()=>{const s=new Set(list.map(c=>c.id));return timed.filter(c=>s.has(c.id))},[list,timed]),gains=useMemo(()=>({all:F.prevented(baseList,sim,codes),...Object.fromEntries(F.LEVERS.map(l=>[l.id,F.prevented(baseList,{[l.id]:sim[l.id]},codes)]))}),[baseList,sim,codes]);
+  const once=useMemo(()=>solo(list),[list]),pop=d3.sum(once,c=>c.population),cases=d3.sum(once,c=>val(c,codes,'total'));
+  const baseList=useMemo(()=>{const s=new Set(once.map(c=>c.id));return timed.filter(c=>s.has(c.id))},[once,timed]),gains=useMemo(()=>({all:F.prevented(baseList,sim,codes),...Object.fromEntries(F.LEVERS.map(l=>[l.id,F.prevented(baseList,{[l.id]:sim[l.id]},codes)]))}),[baseList,sim,codes]);
   const onPin=id=>{if(pins.includes(id))return setPins(pins.filter(x=>x!==id));const here=pins.filter(x=>all.some(c=>c.id===x));if(here.length>=F.MAX)return setToast({msg:'Four cities are pinned already. Unpin one first.',act:['Open Compare',()=>openPanel('compare')]});setPins([...here,id]);setToast({msg:`${all.find(c=>c.id===id).name} pinned. ${here.length+1} of ${F.MAX}.`,act:['Open Compare',()=>openPanel('compare')]})};
   const applyView=v=>{setCat(CAT[v.cat]?v.cat:'All');setCode(ICD.has(v.code)?v.code:'');setRegion(REGIONS.includes(v.region)?v.region:'All');setMetric(v.metric==='total'?'total':'rate');setQ(v.q||'');setPlaying(false);setYear(v.year>=FIRST&&v.year<=NOW?v.year:NOW);setSel(null)};
   const suggest=[label,region==='All'?'':'in '+region,metric==='total'?'by total cases':'',byCity?`matching ${q}`:''].filter(Boolean).join(' ');
@@ -908,8 +958,15 @@ function App({boot}){
   useEffect(()=>{const t=setTimeout(()=>{try{history.replaceState({ghm:{view,panel,sel,cat,code,region,metric,q,year,map}},'',location.pathname+here+(location.hash&&view==='globe'&&panel!=='compare'&&panel!=='about'?'#globe':''))}catch{}},250);return()=>clearTimeout(t)},[here,view,panel,cat,region,metric,q,map]);
   // Back and Forward bring back the whole view that was on screen, not only the address
   useEffect(()=>{const f=e=>{const v=e.state?.ghm;if(!v)return;setPlaying(false);setView(v.view);setPanel(v.panel);setCat(v.cat);setCode(v.code);setRegion(v.region);setMetric(v.metric);setQ(v.q);setYear(v.year);setMap(v.map);setSel(v.sel)};addEventListener('popstate',f);return()=>removeEventListener('popstate',f)},[]);
+  /* sections below the first screen rise into place once, as they are scrolled to. Only this script ever hides them, so without it, or
+     with reduced motion, everything is simply there. */
+  const riser=useRef();
+  useEffect(()=>{if(still||!('IntersectionObserver' in window))return;
+    riser.current??=new IntersectionObserver(es=>{let n=0;for(const e of es)if(e.isIntersecting){const t=e.target;riser.current.unobserve(t);t.style.transitionDelay=Math.min(n++,4)*70+'ms';t.dataset.rise='in';t.addEventListener('transitionend',f=>{if(f.target===t){t.style.transitionDelay='';delete t.dataset.rise;t.dataset.risen=''}})}},{rootMargin:'0px 0px -7% 0px'});
+    for(const t of document.querySelectorAll('main .box,.kpis>div,.view>p,.view>.acts,.tablebox,footer>div>div'))if(!('rise' in t.dataset)&&!('risen' in t.dataset)){t.dataset.rise='wait';riser.current.observe(t)}},[view,!list.length]);
+  useEffect(()=>()=>riser.current?.disconnect(),[]);
   const share=async id=>{const url=SITE+'/'+(typeof id==='string'?linkOf({city:slugs.get(id),icd:code,year}):here);setToast(await copyText(url)?{msg:'Link copied!',link:true}:{msg:url})};
-  const exportList=async(kind,cs)=>{const set=new Set(codes),out=cs.map(c=>({...c,conditions:c.conditions.filter(x=>set.has(x.icd10_code))})),body=kind==='csv'?csvOf(out):jsonOf(out.map(plain),data.at),name='city-health-filtered.'+kind,r=await saveFile(name,body,kind==='csv'?'text/csv':'application/json');
+  const exportList=async(kind,cs)=>{const set=new Set(codes),out=cs.map(c=>({...plainCity(c),conditions:c.conditions.filter(x=>set.has(x.icd10_code))})),body=kind==='csv'?csvOf(out):jsonOf(out.map(plain),data.at),name='city-health-filtered.'+kind,r=await saveFile(name,body,kind==='csv'?'text/csv':'application/json');
     setToast(r==='saved'?{msg:name+' saved.'}:r==='declined'?{msg:'The export was cancelled.'}:{msg:'This view cannot save files.',act:['Copy instead',async()=>{try{await navigator.clipboard.writeText(body);setToast({msg:'Copied to the clipboard.'})}catch{setToast({msg:'Copying was blocked too. Try another browser.'})}}]})};
   const keys=useRef();keys.current=e=>{
     if(tour>=0){if(e.key==='Escape')setTour(-1);return}
@@ -980,7 +1037,7 @@ function App({boot}){
         <div class="base">${time}<button class="link peek" onClick=${()=>document.getElementById('glance').scrollIntoView({behavior:still?'auto':'smooth'})}>Key figures<${Icon} n="down"/></button><button class="link peek wideonly" id="about-link" onClick=${()=>openAbout()}>Methodology & Privacy</button></div>
       </div>
       <section class="page glance" id="glance">
-        <dl class="kpis"><div><dt>Cities shown</dt><dd>${int(list.length)}<small>of ${int(all.length)}</small></dd></div><div><dt>Residents covered</dt><dd>${short(pop)}</dd></div><div><dt><${Hint} k="cases">Estimated cases<//></dt><dd>${short(cases)}</dd></div><div><dt><${Hint} k=${helpFor("rate",codes)}>Average rate per 100,000<//></dt><dd>${pop?int(cases/pop*1e5):'–'}<small>weighted</small></dd></div></dl>
+        <dl class="kpis"><div><dt>Cities shown</dt><dd>${int(list.length)}<small>of ${int(all.length)}</small></dd></div><div><dt><${Hint} k="people">Residents covered<//></dt><dd>${short(pop)}</dd></div><div><dt><${Hint} k="cases">Estimated cases<//></dt><dd>${short(cases)}</dd></div><div><dt><${Hint} k=${helpFor("rate",codes)}>Average rate per 100,000<//></dt><dd>${pop?int(cases/pop*1e5):'–'}<small>weighted</small></dd></div></dl>
         <${TopList} ...${{list,codes,metric,scale,label,pins,onPin}} onSel=${openCity}/></section>`
     :html`${time}${code&&html`<p class="mute small codenote">${codeNote}</p>`}`}
     ${view==='analytics'&&(!list.length?html`<div class="view"><${NoMatch} ...${nomatch}/></div>`:html`<${Analytics} ...${{all,list,regional,codes,cat,code,label,metric}} year=${yearD} onOpen=${openCity} onCode=${pickCode}/>`)}

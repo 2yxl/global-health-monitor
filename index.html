@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Global City Health &amp; Disease Monitor</title>
-<meta name="description" content="Explore modeled health trends for 2,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
+<meta name="description" content="Explore modeled health trends for 8,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Global Health Monitor">
 <meta property="og:title" content="Global City Health &amp; Disease Monitor">
-<meta property="og:description" content="Explore modeled health trends for 2,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
+<meta property="og:description" content="Explore modeled health trends for 8,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
 <meta property="og:url" content="https://globalhealthmonitor.org/">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://globalhealthmonitor.org/og-image.jpg?v=9">
@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="A satellite globe with a dot for each city, beside the logo, a globe in a cupped hand with a person and a heart, and the words Global City Health Monitor">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Global City Health &amp; Disease Monitor">
-<meta name="twitter:description" content="Explore modeled health trends for 2,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
+<meta name="twitter:description" content="Explore modeled health trends for 8,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.">
 <meta name="twitter:image" content="https://globalhealthmonitor.org/og-image.jpg?v=9">
 <meta name="twitter:image:alt" content="A satellite globe with colored beacons rising from world cities">
 <meta name="theme-color" content="#090b10">
@@ -51,7 +51,7 @@
       "name": "Global City Health & Disease Monitor",
       "alternateName": "Health Monitor",
       "url": "https://globalhealthmonitor.org/",
-      "description": "Explore modeled health trends for 2,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.",
+      "description": "Explore modeled health trends for 8,000+ world cities on a 3D globe: ICD-10 conditions, a 2015 to 2026 timeline, air quality, city comparisons and a what-if simulator.",
       "image": "https://globalhealthmonitor.org/og-image.jpg?v=9",
       "applicationCategory": "EducationalApplication",
       "operatingSystem": "Any",
@@ -70,8 +70,8 @@
     {
       "@type": "Dataset",
       "@id": "https://globalhealthmonitor.org/#dataset",
-      "name": "Modeled disease rates for 2,000+ world cities by ICD-10 code",
-      "description": "Modeled estimates of 22 ICD-10 conditions per 100,000 residents in more than 2,000 world cities, with typical annual PM2.5 levels and back-cast values from 2015. These are illustrative figures for education. They are not official city statistics. Most city names, coordinates and populations come from GeoNames (CC BY 4.0).",
+      "name": "Modeled disease rates for 8,000+ world cities by ICD-10 code",
+      "description": "Modeled estimates of 22 ICD-10 conditions per 100,000 residents in more than 8,000 world cities, with typical annual PM2.5 levels and back-cast values from 2015. These are illustrative figures for education. They are not official city statistics. Most city names, coordinates and populations come from GeoNames (CC BY 4.0).",
       "url": "https://globalhealthmonitor.org/",
       "inLanguage": "en",
       "isAccessibleForFree": true,
@@ -81,7 +81,7 @@
       "temporalCoverage": "2015/2026",
       "spatialCoverage": {
         "@type": "Place",
-        "name": "More than 2,000 cities worldwide"
+        "name": "More than 8,000 cities worldwide"
       },
       "measurementTechnique": "Regional profiles combined with country and city factors; earlier years are back-cast from yearly growth rates",
       "variableMeasured": [
@@ -172,7 +172,7 @@
         url = site + '?icd=' + row[0];
         const name = (window.PLAIN_NAMES || {})[row[0]] || row[2]; // the everyday name
         title = name + ' (ICD-10 ' + row[0] + ') by city';
-        text = 'See which of 2,000+ world cities have the highest modeled rates of ' + name + ', ICD-10 code ' + row[0] + ', on a 3D globe.';
+        text = 'See which of 8,000+ world cities have the highest modeled rates of ' + name + ', ICD-10 code ' + row[0] + ', on a 3D globe.';
       }
     }
   } catch (err) { /* keep the homepage details */ }

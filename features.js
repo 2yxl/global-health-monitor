@@ -3,7 +3,7 @@ window.PLAIN_NAMES={'I25.10':'Heart Disease','I10':'High Blood Pressure','I63.9'
 // Workstation features: scenario model, city comparator, extra charts, saved views, briefs, tour.
 // Loaded before app.js, which passes in its shared helpers through makeFeatures().
 window.makeFeatures=S=>{
-const {useState,useEffect,useMemo,useRef}=React,{html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,int,short,tick,show,sum,val,past,hydrate,record,flag,axis,GRID,MUTE,topOf,standout,FIRST,NOW,Air,airOf,today}=S;
+const {useState,useEffect,useMemo,useRef}=React,{html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,int,short,tick,show,sum,val,past,axis,GRID,MUTE,topOf,standout,FIRST,NOW,Air,airOf,City,rate,solo}=S;
 
 /* ---------- storage: every read and write may be refused ---------- */
 const store={ok:true,get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}};
@@ -19,8 +19,8 @@ const LEVERS=[
 const ZERO={air:0,heart:0,sugar:0,vax:0};
 const factors=sim=>{const f={};for(const l of LEVERS)if(sim[l.id]>0)for(const [k,c] of Object.entries(l.cuts))f[k]=1-sim[l.id]/100*c;return f};
 const project=(cities,sim)=>{const f=factors(sim);if(!Object.keys(f).length)return cities;
-  return cities.map(c=>{const p=hydrate(c,c.conditions.map(x=>f[x.icd10_code]?{...record(x.icd10_code,+(x.rate_per_100k*f[x.icd10_code]).toFixed(1),c.population,x.daily_change_pct,'What-if projection of: '+x.source)}:x));p.orig=c;if(sim.air>0)p.pm25=+(c.pm25*(1-sim.air/100)).toFixed(1);return p})};
-const prevented=(cities,sim,codes)=>{const f=factors(sim);let t=0;for(const c of cities)for(const k of codes)if(f[k]&&c.by[k])t+=c.by[k].rate_per_100k*(1-f[k])*c.population/1e5;return t};
+  const keys=[...ICD.keys()];return cities.map(c=>{const p=new City(sim.air>0?{...c,pm25:+(c.pm25*(1-sim.air/100)).toFixed(1)}:c,c.r.map((x,i)=>f[keys[i]]?+(x*f[keys[i]]).toFixed(1):x),{...c.how,cuts:f});p.orig=c;return p})};
+const prevented=(cities,sim,codes)=>{const f=factors(sim);let t=0;for(const c of cities)for(const k of codes)if(f[k])t+=rate(c,k)*(1-f[k])*c.population/1e5;return t};
 
 function Simulator({sim,setSim,on,setOn,saved,byLever,label,count}){
   const any=LEVERS.some(l=>sim[l.id]>0);
@@ -52,7 +52,7 @@ function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,o
   const narrow=codes.length<[...ICD.keys()].length&&codes.length>2;
   const axes=narrow?codes.map(k=>({name:ICD.get(k).name,full:ICD.get(k).name,cs:[k]})):CATS.map(k=>({name:k.name,full:k.name,cs:catCodes[k.id]}));
   const radar=axes.map(a=>{const m=d3.max(all,c=>sum(c.orig||c,a.cs))||1;return {name:a.name,...Object.fromEntries(picks.map(c=>[c.id,sum(c,a.cs)/m*100]))}});
-  const rows=codes.filter(k=>picks.some(c=>c.by[k])).map(k=>({code:k,name:ICD.get(k).name,top:d3.max(picks,c=>val(c,[k],metric)),...Object.fromEntries(picks.map(c=>[c.id,val(c,[k],metric)]))})).sort((a,b)=>b.top-a.top),shown=more?rows:rows.slice(0,7);
+  const rows=codes.map(k=>({code:k,name:ICD.get(k).name,top:d3.max(picks,c=>val(c,[k],metric)),...Object.fromEntries(picks.map(c=>[c.id,val(c,[k],metric)]))})).sort((a,b)=>b.top-a.top),shown=more?rows:rows.slice(0,7);
   const conv=(c,r)=>metric==='rate'?r:r*c.population/1e5;
   const series=d3.range(FIRST,NOW+1).map(y=>({x:String(y),...Object.fromEntries(picks.map(c=>[c.id,conv(c,past(c,codes,y))]))}));
   const tips=p=>html`<${Tip} ...${p} metric=${metric}/>`;
@@ -120,7 +120,7 @@ const LUNG={both:['COPD + Asthma',['J44.9','J45.909']],copd:['COPD',['J44.9']],a
 const pearson=p=>{const mx=d3.mean(p,d=>d.x),my=d3.mean(p,d=>d.y),a=d3.sum(p,d=>(d.x-mx)*(d.y-my)),b=Math.sqrt(d3.sum(p,d=>(d.x-mx)**2)*d3.sum(p,d=>(d.y-my)**2));return b?{r:a/b,m:a/d3.sum(p,d=>(d.x-mx)**2),my,mx}:null};
 function AirScatter({list,year,onOpen}){
   const [kind,setKind]=useState('both'),[name,cs]=LUNG[kind];
-  const {pts,fit,g}=useMemo(()=>{const pts=list.filter(c=>cs.some(k=>c.by[k])).map(c=>({id:c.id,name:c.name,country:c.country,region:c.region,x:c.pm25,y:sum(c,cs),copd:c.by['J44.9']?.rate_per_100k,asthma:c.by['J45.909']?.rate_per_100k}));return {pts,fit:pts.length>=5?pearson(pts):null,g:REGIONS.map(r=>[r,pts.filter(d=>d.region===r)]).filter(x=>x[1].length)}},[list,kind]);
+  const {pts,fit,g}=useMemo(()=>{const pts=list.map(c=>({id:c.id,name:c.name,country:c.country,region:c.region,x:c.pm25,y:sum(c,cs),copd:rate(c,'J44.9'),asthma:rate(c,'J45.909')}));return {pts,fit:pts.length>=5?pearson(pts):null,g:REGIONS.map(r=>[r,pts.filter(d=>d.region===r)]).filter(x=>x[1].length)}},[list,kind]);
   const max=d3.max(pts,d=>d.x)||50,top=Math.max(20,Math.ceil(max/10)*10),lo=d3.min(pts,d=>d.x)||0;
   const how=fit&&(Math.abs(fit.r)<.1?'almost no':Math.abs(fit.r)<.3?'a weak':Math.abs(fit.r)<.6?'a moderate':'a strong')+(Math.abs(fit.r)<.1?' link':fit.r>0?' upward link':' downward link');
   return html`<section class="box" id="air-scatter"><header><div><h2>Air quality (PM2.5) vs. lung disease</h2><p class="mute small">${name} per 100,000${year<NOW?` in ${year}`:''}, against annual mean PM2.5. Select a point to open the city.</p></div>
@@ -135,7 +135,7 @@ function AirScatter({list,year,onOpen}){
 
 /* ---------- ICD-10 chapter treemap ---------- */
 function Chapters({list,codes,label,onCode}){
-  const tree=useMemo(()=>{const m=new Map();for(const k of codes){const i=ICD.get(k),v=d3.sum(list,c=>c.by[k]?c.by[k].rate_per_100k*c.population/1e5:0);if(!v)continue;const [,num,title,range]=i.chapter.match(/^Chapter (\w+): (.*) \((.*)\)$/)||[,'?',i.chapter,''];if(!m.has(num))m.set(num,{name:range||num,num,title,range,cat:i.category,children:[]});m.get(num).children.push({name:i.name,code:k,size:Math.round(v),num,title,range,cat:i.category})}
+  const tree=useMemo(()=>{const m=new Map(),once=solo(list);for(const k of codes){const i=ICD.get(k),v=d3.sum(once,c=>rate(c,k)*c.population/1e5);if(!v)continue;const [,num,title,range]=i.chapter.match(/^Chapter (\w+): (.*) \((.*)\)$/)||[,'?',i.chapter,''];if(!m.has(num))m.set(num,{name:range||num,num,title,range,cat:i.category,children:[]});m.get(num).children.push({name:i.name,code:k,size:Math.round(v),num,title,range,cat:i.category})}
     return [...m.values()].map(c=>({...c,total:d3.sum(c.children,x=>x.size),children:c.children.sort((a,b)=>b.size-a.size)})).sort((a,b)=>b.total-a.total)},[list,codes]);
   const all=d3.sum(tree,c=>c.total),fill=(cat,num)=>d3.interpolateRgb(CAT[cat].color,'#090b10')(num==='VI'?.55:.38);
   const cell=p=>{const {x,y,width:w,height:h,depth,code,name,cat,num,size}=p;if(depth!==2||w<=0||h<=0)return html`<g/>`;const fits=t=>w>t.length*7.4+14,words=name.split(' '),lines=fits(name)&&h>26?[name]:words.every(fits)&&h>12+words.length*16?words:null; // the everyday name, on two lines if need be; otherwise the tooltip has it

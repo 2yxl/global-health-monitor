@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Expand data.js to 2,000+ real cities, using GeoNames (https://www.geonames.org, CC BY 4.0).
+"""Expand data.js to 8,000+ real cities, using GeoNames (https://www.geonames.org, CC BY 4.0).
 
 Run it in the folder that holds data.js:
 
-    python expand_cities.py              download, build and update data.js
-    python expand_cities.py --dry-run    show the result without changing data.js
+    python3 expand_cities.py              download, build and update data.js
+    python3 expand_cities.py --dry-run    show the result without changing data.js
 
 Needs Python 3.8 or newer and nothing else. The same input always gives the same output.
 
@@ -12,6 +12,8 @@ What is real:     city names, coordinates and populations of the added cities (G
 What is modeled:  the disease factors and PM2.5 of every city. They are NOT measurements.
 
 The cities already in data.js are kept exactly as they are, because their figures were set one by one.
+Their populations count the whole metro area, so a suburb added here is also inside its big neighbor's
+number. The website knows this and counts those people only once in its totals.
 Each country's first line in CITY_ROWS holds those; its second line holds the cities added here, so a
 second run replaces the added cities and never touches the first set.
 """
@@ -21,15 +23,19 @@ import io
 import math
 import os
 import re
+import ssl
+import subprocess
 import sys
+import time
 import unicodedata
 import urllib.request
 import zipfile
 from collections import defaultdict
 
 SOURCE = "https://download.geonames.org/export/dump/"
-MIN_POPULATION = 130_000
-MAX_PER_COUNTRY = 140
+MIN_POPULATION = 45_000
+MAX_PER_COUNTRY = 0  # 0 = no limit
+SAME_PLACE_KM = 3    # two GeoNames entries closer than this are one place; the larger is kept
 # parts of a city, and abandoned, historical or destroyed places
 SKIP_FEATURES = {"PPLX", "PPLQ", "PPLH", "PPLW", "PPLCH"}
 
@@ -40,10 +46,23 @@ def fetch(name, local):
     if local:
         with open(local, "rb") as f:
             return f.read()
-    print("Downloading", SOURCE + name)
-    request = urllib.request.Request(SOURCE + name, headers={"User-Agent": "global-health-monitor/1.0"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
+    url = SOURCE + name
+    print("Downloading", url)
+    request = urllib.request.Request(url, headers={"User-Agent": "global-health-monitor/1.0"})
+    for attempt in (1, 2, 3):
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.read()
+        except OSError as error:
+            # Python from python.org on a Mac may not find the system's certificates. curl does, and checks them just as strictly.
+            if isinstance(getattr(error, "reason", error), ssl.SSLError):
+                try:
+                    return subprocess.run(["curl", "-fsSL", "--max-time", "120", url], check=True, capture_output=True).stdout
+                except (OSError, subprocess.CalledProcessError):
+                    raise error from None
+            if attempt == 3:
+                raise
+            time.sleep(4 * attempt)
 
 
 def read_places(raw):
@@ -89,6 +108,15 @@ def km(a, b):
 def metro_radius(pop):
     """How far a city's own suburbs reach, in km. Places inside it are already counted in that city."""
     return min(80, 20 + 25 * math.sqrt(pop / 1e6))
+
+
+def is_same_place(p, known):
+    """True if a GeoNames place is one of the hand-set cities under another name, such as New York City for New York."""
+    for k in known:
+        d = km(p, k)
+        if d < 6 or (d < metro_radius(k["pop"]) and p["pop"] > .3 * k["pop"]):
+            return True
+    return False
 
 
 def noise(gid, key):
@@ -138,10 +166,10 @@ def parse_line(line):
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")  # older Windows consoles cannot print every letter
-    ap = argparse.ArgumentParser(description="Expand data.js to 2,000+ real cities from GeoNames.")
+    ap = argparse.ArgumentParser(description="Expand data.js to 8,000+ real cities from GeoNames.")
     ap.add_argument("--data", default="data.js", help="path of data.js")
     ap.add_argument("--min-population", type=int, default=MIN_POPULATION)
-    ap.add_argument("--cap", type=int, default=MAX_PER_COUNTRY, help="most cities per country")
+    ap.add_argument("--cap", type=int, default=MAX_PER_COUNTRY, help="most cities per country (0 = no limit)")
     ap.add_argument("--cities", help="use a downloaded cities15000.zip instead of fetching it")
     ap.add_argument("--admin1", help="use a downloaded admin1CodesASCII.txt instead of fetching it")
     ap.add_argument("--dry-run", action="store_true")
@@ -173,7 +201,7 @@ def main():
         for line in fetch("admin1CodesASCII.txt", a.admin1).decode("utf-8").splitlines():
             p = line.split("\t")
             regions[p[0]] = p[1]
-    except OSError as e:
+    except (OSError, zipfile.BadZipFile, StopIteration) as e:
         sys.exit(f"Could not get the GeoNames files: {e}\nNothing was changed.")
 
     by_country = defaultdict(list)
@@ -184,12 +212,14 @@ def main():
     added = {}
     for country in iso.values():
         known = first.get(country, [])
-        taken, used = list(known), {slug(c["name"]) for c in known}
-        out = []
+        used = {slug(c["name"]) for c in known}
+        out, grid = [], defaultdict(list)  # the grid keeps "is anything this close?" quick
         for p in sorted(by_country[country], key=lambda c: (-c["pop"], c["gid"])):
-            if len(taken) >= a.cap:
+            if a.cap and len(known) + len(out) >= a.cap:
                 break
-            if any(km(p, t) < metro_radius(max(t["pop"], p["pop"])) for t in taken):
+            cell = (int(p["lat"] // .1), int(p["lng"] // .1))
+            close = (t for y in (-1, 0, 1) for x in (-1, 0, 1) for t in grid[cell[0] + y, cell[1] + x])
+            if is_same_place(p, known) or any(km(p, t) < SAME_PLACE_KM for t in close):
                 continue
             name = clean(p["name"])
             if slug(name) in used:  # a second city of that name: add its state or province
@@ -205,7 +235,7 @@ def main():
                 add_factors(p, known, float(country_pm.get(country, 20)))
             else:
                 p["f"], p["pm"] = [1, 1, 1, 1], float(country_pm.get(country, 20))
-            taken.append(p)
+            grid[cell].append(p)
             out.append(p)
         if out:
             added[country] = out
@@ -221,8 +251,8 @@ def main():
     print(f"{old} cities kept, {new} added from GeoNames, {total} in all, {len(iso)} countries.")
     top = sorted(iso.values(), key=lambda c: -len(first.get(c, [])) - len(added.get(c, [])))[:8]
     print("Most cities:", ", ".join(f"{c} {len(first.get(c, [])) + len(added.get(c, []))}" for c in top))
-    if total < 2000:
-        print("Note: that is under 2,000. Try a lower --min-population, such as 100000.")
+    if total < 8000:
+        print("Note: that is under 8,000. Try a lower --min-population, such as 30000.")
 
     found = block(js, "CITY_ROWS")
     js = js[:found.start(1)] + eol.join(kept_lines + new_lines) + js[found.end(1):]

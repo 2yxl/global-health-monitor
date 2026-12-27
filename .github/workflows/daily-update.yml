@@ -1,14 +1,17 @@
-# Every morning: fetch the WHO figures and the headlines, save them in data.js, and let Render publish the change.
+# Four times a day: fetch the WHO figures and the headlines, save them in data.js, and let Render publish the change.
+# GitHub often starts scheduled runs late, sometimes by hours, and now and then skips one. With four a day that no longer matters.
 name: Daily health headlines
 on:
   schedule:
-    - cron: '17 10 * * *' # 10:17 UTC, which is 2:17 or 3:17 am in California
+    - cron: '17 4,10,16,22 * * *' # UTC. In California: 8:17 am, 2:17 pm, 8:17 pm and 2:17 am (an hour later in summer)
   workflow_dispatch: # adds a "Run workflow" button on GitHub
 permissions:
   contents: write
+concurrency: daily-headlines # never two runs at once
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - run: python3 daily_update.py
@@ -18,4 +21,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Daily health headlines" -- data.js
-          git push
+          git push || (git pull --rebase && git push)
