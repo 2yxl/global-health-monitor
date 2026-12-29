@@ -127,7 +127,7 @@ function Compare({year,trendLabel,all,pins,setPins,cat,codes,label,metric,data,o
   // thousands of options are built once, not on every slider move
   const names=useMemo(()=>all.map(c=>({id:c.id,t:`${c.name}, ${c.country}`})).sort((a,b)=>AZ(a.t,b.t)),[data]),opts=useMemo(()=>names.filter(c=>!pins.includes(c.id)).map(c=>({v:c.id,t:c.t})),[names,pins]);
   const add=picks.length<MAX&&html`<${S.Pick} id="add-city" label="Pin a city" value="" find="Type a city or country" options=${opts} onChange=${v=>setPins([...picks.map(c=>c.id),v])}/>`;
-  if(!picks.length)return html`<div class="view"><div class="stepbox"><${Step} n="1">Pick up to 4 cities to compare side-by-side.<//><div class="compare">${add}</div></div></div>`;
+  if(!picks.length)return html`<div class="view"><div class="stepbox" id="compare-empty"><h3>No cities pinned yet.</h3><p class="mute">Click any city on the globe or search above to pin up to 4 cities side by side.</p><div class="compare">${add}</div></div></div>`;
   const narrow=codes.length<[...ICD.keys()].length&&codes.length>2;
   const axes=narrow?codes.map(k=>({name:ICD.get(k).name,full:ICD.get(k).name,cs:[k]})):CATS.map(k=>({name:k.name.split(' & ')[0],full:k.name,cs:catCodes[k.id]}));
   const radar=axes.map(a=>{const m=d3.max(all,c=>sum(c.orig||c,a.cs))||1;return {name:a.name,...Object.fromEntries(picks.map(c=>[c.id,sum(c,a.cs)/m*100]))}});

@@ -1229,7 +1229,10 @@ function Tour({step,setStep,done,phone}){
       <div class="tsteps" aria-hidden="true">${TOUR.map((t,i)=>html`<i key=${i} class=${i<=step?'on':''}/>`)}</div>
       <div class="acts">${last?html`<span/>`:html`<button class="link" id="tour-skip" onClick=${()=>done(false)}>Skip</button>`}<button class="btn" id="tour-back" disabled=${!step} onClick=${()=>setStep(step-1)}>Back</button><button class="btn main" id="tour-next" ref=${next} onClick=${()=>last?done(true):setStep(step+1)}>${last?'Start Exploring':'Next'}</button></div></div></div>`;
 }
-const DEFAULT_PINS=['los angeles|united states','tokyo|japan','london|united kingdom'];
+/* Nothing is pinned at the start: only a ?compare= link or the visitor pins cities, and those are remembered.
+   Until December 2026 three cities were pinned for everyone and could be saved along with a visitor's own; they are taken out once. */
+const PINS_KEY='ghm-pins',OLD_PINS=['los angeles|united states','tokyo|japan','london|united kingdom'];
+const savedPins=store=>{const now=store.get(PINS_KEY,null);if(Array.isArray(now))return now;const old=store.get('gchdm-pins',null),own=Array.isArray(old)?old.filter(id=>!OLD_PINS.includes(id)):null;if(own){store.set(PINS_KEY,own);try{localStorage.removeItem('gchdm-pins')}catch{}}return own};
 const SETS={All:CODES,...Object.fromEntries(CATS.map(k=>[k.id,CODES.filter(c=>ICD.get(c).category===k.id)]))}; // the codes of each category, always the same lists
 const LISTS=memory(16);
 function App({boot}){
@@ -1239,10 +1242,10 @@ function App({boot}){
   const [year,setYear]=useState(L.year||boot.year||NOW),[playing,setPlaying]=useState(false);
   const [cat,setCat]=useState(CAT[boot.cat]?boot.cat:'All'),[code,setCode]=useState(L.code||(ICD.has(boot.code)?boot.code:'')),[region,setRegion]=useState(boot.region||'All'),[metric,setMetric]=useState(boot.metric||'rate');
   const [sel,setSel]=useState(L.sel||boot.sel||null),[q,setQ]=useState(boot.q||''),[toast,setToast]=useState(null),[sugg,setSugg]=useState(false);
-  const [pins,setPinsRaw]=useState(()=>{const p=L.pins||F.store.get('gchdm-pins',null)||boot.pins||boot.cmp;return Array.isArray(p)?p.slice(0,F.MAX):DEFAULT_PINS});
+  const [pins,setPinsRaw]=useState(()=>{const p=L.pins||savedPins(F.store)||boot.pins||boot.cmp;return Array.isArray(p)?p.slice(0,F.MAX):[]});
   const [saved,setSavedRaw]=useState(()=>{const v=F.store.get('gchdm-views',null)||boot.saved;return Array.isArray(v)?v.filter(x=>x?.name&&x.v):[]});
   const [sim,setSim]=useState({...F.ZERO,...boot.sim}),[simOn,setSimOn]=useState(!!boot.simOn),[brief,setBrief]=useState(null),[tour,setTour]=useState(-1);
-  const setPins=p=>{setPinsRaw(p);F.store.set('gchdm-pins',p)},setSaved=v=>{setSavedRaw(v);F.store.set('gchdm-views',v)};
+  const setPins=p=>{setPinsRaw(p);F.store.set(PINS_KEY,p)},setSaved=v=>{setSavedRaw(v);F.store.set('gchdm-views',v)};
   const live=useRef();live.current={view,year,cat,code,region,metric,sel,q,pins,saved,sim,simOn,panel:panel==='filters'?null:panel,map};
   useEffect(()=>{try{window.claude?.hot?.snapshot(()=>live.current)}catch{}const f=()=>{if(aboutOf())toAbout.current(aboutOf());else if(wantsCompare())setPanel('compare');else if(viewOf())setView(viewOf())};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),9000);return()=>clearTimeout(t)},[toast]);
@@ -1274,7 +1277,7 @@ function App({boot}){
   const applyView=v=>{setCat(CAT[v.cat]?v.cat:'All');setCode(ICD.has(v.code)?v.code:'');setRegion(REGIONS.includes(v.region)?v.region:'All');setMetric(v.metric==='total'?'total':'rate');setQ(v.q||'');setPlaying(false);setYear(v.year>=FIRST&&v.year<=NOW?v.year:NOW);setSel(null)};
   const suggest=[label,region==='All'?'':'in '+region,metric==='total'?'by total cases':'',byCity?`matching ${q}`:''].filter(Boolean).join(' ');
   /* the address always describes what is on screen, and Copy Share Link gives the same address on the public site */
-  const slugs=useMemo(()=>slugsFor(data.cities),[data]),pinSlugs=pins.map(id=>slugs.get(id)).filter(Boolean),ownPins=panel==='compare'||pins.join()!==DEFAULT_PINS.join();
+  const slugs=useMemo(()=>slugsFor(data.cities),[data]),pinSlugs=pins.map(id=>slugs.get(id)).filter(Boolean),ownPins=pins.length>0;
   const here=linkOf({city:slugs.get(sel),icd:code,compare:ownPins?pinSlugs:null,year},panel==='compare'?'#compare':panel==='about'?'#'+about:view==='globe'?'':'#'+view);
   useEffect(()=>{const t=setTimeout(()=>{try{history.replaceState({ghm:{view,panel:panel==='filters'?null:panel,sel,cat,code,region,metric,q,year,map}},'',location.pathname+here+(location.hash&&view==='globe'&&panel!=='compare'&&panel!=='about'?'#globe':''))}catch{}},250);return()=>clearTimeout(t)},[here,view,panel,cat,region,metric,q,map]);
   // Back and Forward bring back the whole view that was on screen, not only the address
@@ -1361,7 +1364,7 @@ function App({boot}){
         ${menu&&html`<div class="menu" role="menu">
           ${phone&&html`<div class="menuviews">${VIEWS.map(([id,ic,n])=>html`<button key=${id} id=${'menu-'+id} role="menuitem" aria-current=${view===id?'page':undefined} onClick=${()=>go(id)}><${Icon} n=${ic}/><span><b>${n}</b></span></button>`)}</div>`}
           <p class="lab">Three tools to try</p>
-          ${item('nav-compare','columns','Compare Cities',`See up to 4 cities side by side. ${npin} picked now.`,()=>openPanel('compare'),0,'card')}
+          ${item('nav-compare','columns','Compare Cities',`See up to 4 cities side by side. ${npin?npin+' picked now.':'None picked yet.'}`,()=>openPanel('compare'),0,'card')}
           ${item('sim-toggle','sliders','What-If Simulator','Ask what cleaner air or more vaccines could do.',()=>openPanel('sim'),0,'card')}
           ${item('saved-views','bookmark','Saved Views','Keep a set of filters and come back to it.',()=>openPanel('views'),0,'card')}
           ${item('share','link','Copy Share Link','To exactly what you see now',()=>share())}
