@@ -41,21 +41,22 @@ window.HEALTH_MODEL=(()=>{
   // shares of residents (0 to 1): h blood pressure, x heart disease, d type 2 diabetes
   function meet(h,x,d){const hx=min(SHARE.heartWithBp*x,.9*h),hd=min(SHARE.diabetesWithBp*d,.9*h),xd=min(SHARE.heartWithDiabetes*x,.6*d),hxd=min(SHARE.heartWithBp*xd,hx,hd);return {hx,hd,xd,hxd,any:max(h,x,d,h+x+d-hx-hd-xd+hxd)}}
   const hearts=(c,f)=>c+f-SHARE.failureWithCoronary*min(c,f);
-  const OTHER=['E10.9','E03.9','J11.1','J18.9','A15.0','B20','B18.1','B18.2','B50.9','A90','A09','G30.9','G40.909'];
-  // residents per 100,000 with at least one of the conditions; get(code) gives a rate, or 0 for a condition that is not asked for
-  function residents(get){
-    const g=k=>min(.98,get(k)/1e5),h=hearts(g('I25.10'),g('I50.9')),s=g('I63.9'),v=h+s-SHARE.strokeWithHeart*min(h,s);
-    const d=g('F32.A'),x=g('F41.9'),c=g('J44.9'),m=g('J45.909');
-    let none=(1-min(.98,meet(g('I10'),v,g('E11.9')).any))*(1-(d+x-SHARE.depressionWithAnxiety*min(d,x)))*(1-(c+m-SHARE.copdWithAsthma*min(c,m)));
-    for(const k of OTHER)none*=1-g(k);
-    return (1-none)*1e5}
+  const NAMED=['I10','I25.10','I50.9','I63.9','E11.9','F32.A','F41.9','J44.9','J45.909'],OTHER=['E10.9','E03.9','J11.1','J18.9','A15.0','B20','B18.1','B18.2','B50.9','A90','A09','G30.9','G40.909'];
+  /* residents per 100,000 with at least one of the conditions. order: the codes in the order of the numbers. The function it gives back
+     reads the rates straight from a long list (r, from position o); on[i] is 1 for a condition that is asked for. No objects are made. */
+  function solver(order){
+    const [H,C,F,K,D,B,X,L,M]=NAMED.map(k=>order.indexOf(k)),rest=OTHER.map(k=>order.indexOf(k)),n=rest.length;
+    return (r,o,on)=>{const g=i=>on[i]?min(.98,(r[o+i]||0)/1e5):0,c=g(C),fl=g(F),h=hearts(c,fl),s=g(K),v=h+s-SHARE.strokeWithHeart*min(h,s),d=g(B),x=g(X),l=g(L),m=g(M);
+      let none=(1-min(.98,meet(g(H),v,g(D)).any))*(1-(d+x-SHARE.depressionWithAnxiety*min(d,x)))*(1-(l+m-SHARE.copdWithAsthma*min(l,m)));
+      for(let i=0;i<n;i++)if(on[rest[i]])none*=1-g(rest[i]);
+      return (1-none)*1e5}}
   // residents with high blood pressure, coronary disease, heart failure or type 2 diabetes, split into four groups that do not overlap
   function overlap(get){
     const h=get('I10')/1e5,x=hearts(get('I25.10')/1e5,get('I50.9')/1e5),d=get('E11.9')/1e5,o=meet(h,x,d),alone=max(0,h-o.hx-o.hd+o.hxd),heart=o.hx-o.hxd,sugar=o.hd+o.xd-o.hxd,rest=max(0,o.any-alone-heart-sugar);
     return {any:o.any*1e5,alone:alone*1e5,heart:heart*1e5,sugar:sugar*1e5,rest:rest*1e5}}
   // the first people a program reaches bring most of the gain: half the effort gives about 73% of the full effect
   const BEND=2,effect=s=>(1-Math.exp(-BEND*s))/(1-Math.exp(-BEND));
-  return {level,direction,residents,overlap,effect,SHARE};
+  return {level,direction,solver,overlap,effect,SHARE};
 })();
 // Workstation features: scenario model, city comparator, extra charts, saved views, briefs, tour.
 // Loaded before app.js, which passes in its shared helpers through makeFeatures().
@@ -77,21 +78,29 @@ const LEVERS=[
   {id:'vax',name:'Vaccination & Sanitation Coverage',hint:'Coverage gained',cat:'Infectious',cuts:{'J11.1':.45,'A09':.5}}];
 const ZERO={air:0,heart:0,sugar:0,vax:0};
 const factors=sim=>{const f={};for(const l of LEVERS)if(sim[l.id]>0)for(const [k,c] of Object.entries(l.cuts))f[k]=1-effect(sim[l.id]/100)*c;return f};
-const project=(cities,sim)=>{const f=factors(sim);if(!Object.keys(f).length)return cities;
-  const keys=[...ICD.keys()];return cities.map(c=>{const p=new City(sim.air>0?{...c,pm25:+(c.pm25*(1-sim.air/100)).toFixed(1)}:c,c.r.map((x,i)=>f[keys[i]]?+(x*f[keys[i]]).toFixed(1):x),{...c.how,cuts:f});p.orig=c;return p})};
-const prevented=(cities,sim,codes)=>{const f=factors(sim);let t=0;for(const c of cities)for(const k of codes)if(f[k])t+=rate(c,k)*(1-f[k])*c.population/1e5;return t};
+// cases prevented, from the estimated cases of each condition now: {code: cases}
+const prevented=(cases,sim)=>{const f=factors(sim);let t=0;for(const k in f)t+=(cases[k]||0)*(1-f[k]);return t};
+/* A slider that reports at most once per screen refresh. The browser moves the thumb by itself, so nothing waits for React. */
+function Range({value,onFrame,...rest}){
+  const ref=useRef(),run=useRef({}).current;run.fn=onFrame;
+  useEffect(()=>{if(!run.id&&+ref.current.value!==value)ref.current.value=value},[value]);useEffect(()=>()=>cancelAnimationFrame(run.id),[]);
+  return html`<input ref=${ref} type="range" defaultValue=${value} ...${rest} onInput=${()=>{run.id||=requestAnimationFrame(()=>{run.id=0;run.fn(+ref.current.value)})}}/>`}
+const SETTLE=110; // ms without movement after which the rest of the page follows the map
 
 // the shape of the effect, with a dot where the slider stands
 const BENDS=d3.range(0,1.01,.05).map((s,i)=>`${i?'L':'M'}${(s*100).toFixed(1)} ${(30-effect(s)*28).toFixed(1)}`).join('');
 const Bend=({s,color})=>html`<svg class="bend" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label=${`${Math.round(effect(s)*100)}% of the full effect`}><path d="M0 30H100" stroke="#cbd5e1" vector-effect="non-scaling-stroke"/><path d=${BENDS} fill="none" stroke="#94a3b8" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${s>0&&html`<path d="M${s*100} 30V${30-effect(s)*28}" stroke=${color} stroke-width="2.5" vector-effect="non-scaling-stroke"/>`}</svg>`;
-function Simulator({sim,setSim,on,setOn,saved,byLever,label,count}){
+function Simulator({sim:set,setSim,on,setOn,cases,preview,label,count}){
+  // sim is what the sliders show right now; the page takes it over once they rest
+  const [sim,setNow]=useState(set),t=useRef(0);useEffect(()=>{if(!t.current)setNow(set)},[set]);useEffect(()=>()=>clearTimeout(t.current),[]);
+  const move=(id,v)=>{const s={...sim,[id]:v};setNow(s);preview(s);clearTimeout(t.current);t.current=setTimeout(()=>{t.current=0;setSim(s);setOn(true)},SETTLE)},saved=prevented(cases,sim);
   const any=LEVERS.some(l=>sim[l.id]>0);
   return html`<div class="stepbox"><${Step} n="1">Move a slider to imagine a health program reaching more people.<//>
     <div class="levers">${LEVERS.map(l=>html`<div class="lever" key=${l.id} style=${{'--p':sim[l.id]+'%'}}><label for=${'sim-'+l.id}><b>${l.name}</b><output class="num">${sim[l.id]}%</output></label>
-        <input type="range" id=${'sim-'+l.id} min="0" max="100" step="5" value=${sim[l.id]} aria-valuetext="${sim[l.id]} percent" onInput=${e=>{setSim({...sim,[l.id]:+e.target.value});setOn(true)}} onChange=${()=>{}}/>
+        <${Range} id=${'sim-'+l.id} min="0" max="100" step="5" value=${sim[l.id]} aria-valuetext="${sim[l.id]} percent" onFrame=${v=>move(l.id,v)}/>
         <${Bend} s=${sim[l.id]/100} color=${CAT[l.cat].color}/><div class="meta num"><span>${l.hint}</span>${Object.entries(l.cuts).map(([k,c])=>html`<span key=${k}>${ICD.get(k)?.name} <${Code} c=${k} bare/> ${sim[l.id]?'−'+(effect(sim[l.id]/100)*100*c).toFixed(1).replace('.0','')+'%':'no change'}</span>`)}</div></div>`)}</div>
     </div><div class="stepbox"><${Step} n="2">Read the result. The globe, charts and rankings change with it.<//>
-    <div class="gain" aria-live="polite"><span>Projected Cases Prevented</span><b class="num">${short(saved)}</b><p class="small">${label}, ${int(count)} ${count===1?'city':'cities'} in view</p>${any&&html`<ul class="num">${LEVERS.filter(l=>sim[l.id]>0).map(l=>html`<li key=${l.id}><i class="sw" style=${{background:CAT[l.cat].color}}/>${l.cat==='Infectious'?'Vaccination & sanitation':CAT[l.cat].name}<b>${short(byLever[l.id])}</b></li>`)}</ul>`}</div>
+    <div class="gain" aria-live="polite"><span>Projected Cases Prevented</span><b class="num">${short(saved)}</b><p class="small">${label}, ${int(count)} ${count===1?'city':'cities'} in view</p>${any&&html`<ul class="num">${LEVERS.filter(l=>sim[l.id]>0).map(l=>html`<li key=${l.id}><i class="sw" style=${{background:CAT[l.cat].color}}/>${l.cat==='Infectious'?'Vaccination & sanitation':CAT[l.cat].name}<b>${short(prevented(cases,{[l.id]:sim[l.id]}))}</b></li>`)}</ul>`}</div>
     </div><div class="stepbox"><${Step} n="3">Switch between today’s figures and your projection, or start over.<//>
     <div class="seg fill" role="group" aria-label="Data shown"><button aria-pressed=${!on} onClick=${()=>setOn(false)}>Baseline Data</button><button aria-pressed=${on} disabled=${!any} onClick=${()=>setOn(true)}>Simulated Projection</button></div>
     <button class="btn" disabled=${!any} onClick=${()=>{setSim(ZERO);setOn(false)}}><${Icon} n="reset"/>Reset Simulation</button></div>
@@ -183,11 +192,14 @@ function Scatter({list,codes,label,onOpen}){
 }
 
 /* ---------- timeline ---------- */
-function Timeline({year,setYear,playing,play}){
+function Timeline({year,setYear,playing,play,scrub}){
+  // the map follows the thumb on every frame (scrub); figures, charts and lists follow once it rests (setYear)
+  const [at,setAt]=useState(year),t=useRef(0);useEffect(()=>{if(!t.current)setAt(year)},[year]);useEffect(()=>()=>clearTimeout(t.current),[]);
+  const go=y=>{setAt(y);scrub(y);clearTimeout(t.current);t.current=setTimeout(()=>{t.current=0;setYear(y)},SETTLE)};
   return html`<div class="dock" role="group" aria-label="Timeline"><button class="icon play" id="time-play" aria-label=${playing?'Pause timeline':'Play timeline'} title=${playing?'Pause':'Play'} onClick=${play}><${Icon} n=${playing?'pause':'play'}/></button>
-    <div class="when"><output class="yr num" for="year">${year}</output><small>${year<NOW?'Modeled':'Current'}</small></div>
-    <span class="end num">${FIRST}</span><input type="range" id="year" aria-label="Year" min=${FIRST} max=${NOW} step="1" value=${year} style=${{'--p':(year-FIRST)/(NOW-FIRST)*100+'%'}} onInput=${e=>setYear(+e.target.value)} onChange=${()=>{}}/><span class="end num">${NOW}</span>
-    ${year<NOW&&!playing&&html`<button class="icon now" aria-label="Back to ${NOW}" title="Back to ${NOW}" onClick=${()=>setYear(NOW)}><${Icon} n="reset"/></button>`}</div>`}
+    <div class="when"><output class="yr num" for="year">${at}</output><small>${at<NOW?'Modeled':'Current'}</small></div>
+    <span class="end num">${FIRST}</span><${Range} id="year" aria-label="Year" min=${FIRST} max=${NOW} step="1" value=${at} style=${{'--p':(at-FIRST)/(NOW-FIRST)*100+'%'}} onFrame=${go}/><span class="end num">${NOW}</span>
+    ${at<NOW&&!playing&&html`<button class="icon now" aria-label="Back to ${NOW}" title="Back to ${NOW}" onClick=${()=>setYear(NOW)}><${Icon} n="reset"/></button>`}</div>`}
 
 /* ---------- trend, 2015 to 2026 ---------- */
 const TONE={up:'up',down:'down',flat:'flat'};
@@ -348,5 +360,5 @@ function Twins({city,all,onVisit}){
     <ul>${list.map(c=>html`<li key=${c.id}><button onClick=${()=>onVisit(c.id)} aria-label=${`Open ${c.name}, ${c.country}`}><span><b>${c.name}</b><small>${c.country}</small></span><span class="fig">${S.int(S.sum(c,codes))}<small>PM2.5 ${+c.pm25.toFixed(1)}</small></span><${S.Icon} n="right"/></button></li>`)}</ul>
     <p class="mute small">The closest match in three other countries, across ${S.CATS.length} disease categories and PM2.5. Based on modeled rates.</p></section>`;
 }
-return {TrendBlock,TrendBadge,Overlap,Insights,ToolTabs,Twins,srcOf,Slide,usePages,Pager,Timeline,AirScatter,store,LEVERS,ZERO,project,prevented,Simulator,Compare,Scatter,Chapters,Views,Brief,Tour,MAX};
+return {TrendBlock,TrendBadge,Overlap,Insights,ToolTabs,Twins,srcOf,Slide,usePages,Pager,Timeline,AirScatter,store,LEVERS,ZERO,factors,prevented,Simulator,Compare,Scatter,Chapters,Views,Brief,Tour,MAX};
 };
