@@ -70,7 +70,7 @@ kbd{font:400 12px/1 var(--mono);color:var(--mute)}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}.stage canvas.hot{cursor:pointer}.stage canvas:active{cursor:grabbing}#globe-3d>div{border-radius:0!important}
 /* beacons on the 3D globe: globe.gl moves the box, the parts inside do the rest */
 .beacon{width:0;height:0}.beacon svg{position:absolute;left:-12px;top:-12px;width:24px;height:24px;overflow:visible}.beacon.pinned svg{left:-9px;top:-9px;width:18px;height:18px}.b0{fill:#090b10}.b1{fill:#fff}.b2{fill:var(--tone)}
-.beacon i{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border:1.5px solid #fff;border-radius:50%;opacity:0}.beacon.over i,.beacon.chosen i{animation:pulse 2s cubic-bezier(.2,.6,.4,1) infinite}@keyframes pulse{from{transform:scale(.8);opacity:.85}to{transform:scale(2.4);opacity:0}}
+.beacon i{position:absolute;opacity:0}
 .stories{position:absolute;z-index:3;left:var(--side);top:var(--side);width:280px;padding:16px 18px 6px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card)}.stories ul{margin-top:8px}.stories li{border-top:1px solid var(--line)}.stories li button{width:100%;padding:11px 0;font-size:15px;line-height:1.35}.stories li button:hover{text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px}.stories li [aria-pressed=true],.stories li [aria-pressed=true]:hover{color:var(--accent)}
 .hero.open .stories,.hero.left .stories{display:none}
 .caption{padding:12px 0 12px;border-top:1px solid var(--line);font-size:14px;line-height:1.5;color:var(--mute)}.caption .link{margin-top:8px;color:var(--accent)}
@@ -193,7 +193,7 @@ footer{border-top:1px solid var(--line);padding:32px var(--side) 48px;font-size:
 /* fingers need at least 36 pixels */
 @media(pointer:coarse){.news .icon{width:36px}.news a{line-height:36px}.pick{min-height:36px;padding-block:9px}.opt{min-height:40px}.picklist .in{min-height:40px}.in,.picklist .in{font-size:16px}.link,button.icd,.actions button,.rank .nmb,.pin .nmb,.toast button,.small summary{min-height:36px}.link,button.icd{align-items:center}.pinrow .icon,.rank .icon{width:40px;height:40px}.dist button{min-height:44px}.credit a{padding-block:8px}footer a{display:inline-block;padding:8px 0}
 input[type=range]::-webkit-slider-thumb{width:13px;height:24px;margin-top:-11px}input[type=range]::-moz-range-thumb{width:11px;height:22px}}
-@media(prefers-reduced-motion:reduce){.beacon.chosen i{opacity:.7;transform:scale(1.45)}*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ---------- plain-English help ---------- */
 .hint{display:inline;padding:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;text-align:inherit;border:0;border-bottom:1px dotted #94a3b8;cursor:help}.hint:hover{color:var(--ink);border-bottom-color:#475569}
@@ -299,14 +299,14 @@ a.term{color:inherit!important;text-decoration:none!important;border-bottom:1px 
 /* ---------- square corners, everywhere ---------- */
 button,input,dialog,.btn,.in,.pick,.picklist,.opt,.sugg,.menu,.menu .card,.menu .card>.i,.mine,.seg,.stack,.tooltabs,.box,.kpis,.tablebox,.cards section,.stepbox,.versus,.stories,.legend,.base,.welcome,.nomatch,.drawer,.slide,.slide.left,.slide.wide,.tip,.ctip,.hintbox,.toast,.tcard,.sheet,.page>.dock,.icd,.cd,.src,.aq{border-radius:2px!important}
 html,body,#root,main,.top,.filters,.strip,.hero,.stage,.world,#globe-3d,#globe-3d *,#globe-canvas,.mapline,.page,.view,.adbar,footer,.seg button,.stack .icon,.tooltabs button,.pager .nums .btn,.tabs>button,.toolbox>button{border-radius:0!important}
-#globe-3d .beacon i{border-radius:50%!important} /* the pulse around a city */
 @media(min-width:1500px){.box h2{max-width:48ch}.box.wide h2{max-width:80ch}}
 @media(max-width:820px){.stories{border-width:0 0 1px;border-radius:0!important}}
 
-/* ---------- heatmap: the card glides to the nearest city, and a square sight marks it ---------- */
+/* ---------- 3D globe: the card glides to the nearest city, a small square sight marks it, and a larger target holds the chosen one ---------- */
 .tip.glide{transition:left .16s cubic-bezier(.22,1,.36,1),top .16s cubic-bezier(.22,1,.36,1)}
-.beacon.aim svg{display:none}#globe-3d .beacon.aim i{left:-13px;top:-13px;width:26px;height:26px;border:0;border-radius:0!important;opacity:1;animation:aim .16s cubic-bezier(.22,1,.36,1);filter:drop-shadow(0 0 1px rgba(4,6,10,.9));
+.beacon.aim svg{display:none}#globe-3d .beacon:not(.pinned) i{left:-13px;top:-13px;width:26px;height:26px;opacity:1;animation:aim .16s cubic-bezier(.22,1,.36,1);filter:drop-shadow(0 0 1px rgba(4,6,10,.9));
 background:linear-gradient(#fff,#fff) 50% 50%/3px 3px,linear-gradient(#fff,#fff) 0 0/8px 2px,linear-gradient(#fff,#fff) 0 0/2px 8px,linear-gradient(#fff,#fff) 100% 0/8px 2px,linear-gradient(#fff,#fff) 100% 0/2px 8px,linear-gradient(#fff,#fff) 0 100%/8px 2px,linear-gradient(#fff,#fff) 0 100%/2px 8px,linear-gradient(#fff,#fff) 100% 100%/8px 2px,linear-gradient(#fff,#fff) 100% 100%/2px 8px;background-repeat:no-repeat}
+#globe-3d .beacon.chosen i{left:-18px;top:-18px;width:36px;height:36px;background-size:0 0,10px 2px,2px 10px,10px 2px,2px 10px,10px 2px,2px 10px,10px 2px,2px 10px;animation-duration:.3s}
 @keyframes aim{from{transform:scale(1.5);opacity:0}}
 .welcome b{font-weight:600}
 @media(max-width:820px){.legend .says{display:none}}
