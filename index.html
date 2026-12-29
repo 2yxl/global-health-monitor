@@ -40,6 +40,7 @@
 <script>{ const i = window.earthPicture = new Image(); i.crossOrigin = 'anonymous'; i.src = 'https://unpkg.com/three-globe@2.45.7/example/img/earth-blue-marble.jpg'; }</script>
 <link rel="preload" as="fetch" href="/world.json" crossorigin="anonymous">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="styles.css">
 <noscript><style>#boot{display:none}</style></noscript>
 <script type="application/ld+json">
@@ -214,7 +215,8 @@ document.addEventListener('DOMContentLoaded', () => { // data.js is there by the
 });
 </script>
 <script defer src="app.js"></script>
-<!-- The charts are not part of the first view, so their library comes last -->
+<!-- The flat map and the charts are not part of the first view, so their libraries come last -->
+<script defer id="leaflet-js" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
 <script defer id="charts-js" src="https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.js"></script>
 <script>
