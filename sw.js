@@ -7,7 +7,7 @@ const CACHE = 'ghm-' + VERSION;
 
 const CORE = [
   '/', '/index.html', '/styles.css', '/data.js', '/features.js',
-  '/app.js', '/world.json', '/manifest.json', '/icon.svg',
+  '/app.js', '/bottom-bar.js', '/world.json', '/manifest.json', '/icon.svg',
   '/guides.html', '/glossary.html', '/about.html', '/contact.html', '/privacy.html'
 ];
 

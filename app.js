@@ -301,20 +301,24 @@ let FLAT_LINES=null;const flatLines=()=>FLAT_LINES??=WORLD&&new Path2D(d3.geoPat
 const leafletNow=()=>window.L?.map?1:0,leafletReady=new Promise(done=>{const s=document.getElementById('leaflet-js'),end=()=>done(leafletNow()||-1);if(leafletNow()||!s)return end();s.addEventListener('load',end);s.addEventListener('error',end);addEventListener('load',end)});
 function makeFlat(el,night){
   const L=window.L,size=()=>Math.max(el.clientWidth,el.clientHeight,256),least=()=>Math.log2(size()/256)+.001; // one world always fills the frame, so there is no empty edge
-  const map=L.map(el,{center:[24,11],zoom:least(),minZoom:least(),maxZoom:FLAT.most,zoomSnap:0,zoomControl:false,attributionControl:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,bounceAtZoomLimits:false,inertia:!still,inertiaDeceleration:2600,
+  const map=L.map(el,{center:[24,11],zoom:least(),minZoom:least(),maxZoom:FLAT.most,zoomSnap:0,zoomControl:false,attributionControl:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,bounceAtZoomLimits:false,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,inertia:!still,inertiaDeceleration:2600,
     maxBounds:[[-FLAT.edge,-36e3],[FLAT.edge,36e3]],maxBoundsViscosity:1}); // north and south end at the edge of the map; sideways it goes on around the world
   // a flight may not rise above the smallest zoom or slip past the poles
   const move=L.Map.prototype._move;map._move=function(c,z,data,quiet){if(data?.flyTo){z=Math.max(this.getMinZoom(),z);c=this._limitCenter(L.latLng(c),z,this.options.maxBounds)}return move.call(this,c,z,data,quiet)};
-  // a rough picture of the whole Earth lies under the tiles, so there is something to see at once, and offline
+  // without animations Leaflet ends a pinch by throwing every tile away and starting over, which would flash; it only has to move
+  const reset=L.Map.prototype._resetView;map._resetView=function(c,z,quiet){if(!this._loaded||!this._lastCenter)return reset.call(this,c,z,quiet);z=this._limitZoom(z);const other=z!==this._zoom;return this._moveStart(other,quiet)._move(L.latLng(c),z)._moveEnd(other)};
+  // A rough picture of the whole Earth lies at the very bottom, for the first moment and offline. Above it comes the same imagery as the tiles, four
+  // times coarser and always loaded: while a fast zoom waits for sharp tiles, what shows has the same colors, so no patch or shadow trails behind
   const Under=L.GridLayer.extend({createTile(o){const t=document.createElement('canvas'),n=2**o.z,s=1024/n;t.width=t.height=256;const p=flatPicture();if(p)t.getContext('2d').drawImage(p,((o.x%n+n)%n)*s,o.y*s,s,s,0,0,256,256);return t}});
   // tiles overlap by a pixel, or hairlines would show between them at zooms in between
   const snug=l=>l.on('tileloadstart',({tile})=>{const n=l.getTileSize().x+1;tile.style.width=tile.style.height=n+'px'});
   const under=new Under({maxNativeZoom:2,maxZoom:7,zIndex:0,keepBuffer:1}),pic=window.earthPicture;snug(under);under.addTo(map);if(pic&&!pic.complete)pic.addEventListener('load',()=>under.redraw(),{once:true});
-  const Tiles=L.TileLayer.extend({getTileUrl(o){return this.options.from(o.x,o.y,this._getZoomForUrl())}});let tiles=null;
+  const Tiles=L.TileLayer.extend({getTileUrl(o){return this.options.from(o.x,o.y,this._getZoomForUrl())}});let tiles=null,rough=null;
+  const again=l=>l.on('tileerror',({tile})=>{const n=tile.tries=(tile.tries||0)+1;if(n<5)setTimeout(()=>{if(!tile.isConnected)return;const u=other(tile.src);tile.src='';tile.src=u},n<2?200:900*n)}); // a tile that failed is asked for again, at the other address
   const skin=night=>{const look=night?NIGHT:DAY,old=tiles;el.classList.toggle('dim',look.look===1);if(old?.options.from===look.url)return;
-    tiles=new Tiles('',{from:look.url,detectRetina:look.px===256,maxZoom:FLAT.most,maxNativeZoom:18,keepBuffer:2,updateWhenIdle:false,updateWhenZooming:false,zIndex:1});
-    tiles.on('tileerror',({tile})=>{const n=tile.tries=(tile.tries||0)+1;if(n<5)setTimeout(()=>{if(!tile.isConnected)return;const u=other(tile.src);tile.src='';tile.src=u},n<2?200:900*n)}); // a tile that failed is asked for again, at the other address
-    snug(tiles);tiles.addTo(map);if(old)old.remove()};skin(night);
+    const was=rough;rough=new Tiles('',{from:look.url,tileSize:256,maxNativeZoom:3,maxZoom:9,keepBuffer:6,updateWhenZooming:true,updateWhenIdle:false,crossOrigin:true,zIndex:1});
+    tiles=new Tiles('',{from:look.url,detectRetina:look.px===256,maxZoom:FLAT.most,maxNativeZoom:18,keepBuffer:6,updateWhenZooming:true,updateWhenIdle:false,crossOrigin:true,zIndex:2});
+    for(const l of [rough,tiles]){again(l);snug(l);l.addTo(map)}old?.remove();was?.remove()};skin(night);
   return {map,skin,least,fit(){map.invalidateSize({animate:false,pan:true});map.setMinZoom(least())},
     // where the middle of the world lies on the screen, to a fraction of a pixel, and how wide the world is
     view(){const z=map.getZoom(),S=256*2**z,o=map.getPixelOrigin(),q=map._getMapPanePos();return {z,S,ox:S/2-o.x+q.x,oy:S/2-o.y+q.y}}}}
@@ -849,7 +853,7 @@ function Globe({night,setNight,cities,codes,metric,scale,sel,pins,onSel,region,f
     st.flatGoal={z,end:performance.now()+350};still?m.setView(c,z,{animate:false}):m.flyTo(c,z,{duration:.35})};
   const wheelTo=(d,x,y)=>{const m=st.leaf.map;if(!st.want){m._stop();m._moveStart(true,false);st.want={z:m.getZoom(),now:m.getZoom(),c:m.getCenter()};leave()}Object.assign(st.want,{z:Math.max(m.getMinZoom(),Math.min(FLAT.most,st.want.z+d)),x,y});kick()};
   const wheelOver=()=>{if(st.want){st.want=null;st.leaf?.map._moveEnd(true)}};
-  const wheelFlat=gap=>{const w=st.want,m=st.leaf.map,z=still||Math.abs(w.z-w.now)<.003?w.z:w.now+(w.z-w.now)*share(gap,85),o=window.L.point(w.x,w.y).subtract([cv.current.clientWidth/2,cv.current.clientHeight/2]);
+  const wheelFlat=gap=>{const w=st.want,m=st.leaf.map,z=still||Math.abs(w.z-w.now)<.003?w.z:w.now+(w.z-w.now)*share(gap,28),o=window.L.point(w.x,w.y).subtract([cv.current.clientWidth/2,cv.current.clientHeight/2]);
     w.c=m._limitCenter(m.unproject(m.project(w.c,w.now).add(o).multiplyBy(2**(z-w.now)).subtract(o),z),z,m.options.maxBounds);w.now=z;m._move(w.c,z,{pinch:true});if(z===w.z){wheelOver();return false}return true};
   const zoom=(f,at)=>{setTip(null);if(p.current.is3d)return aim({k:goal().k*f},250);if(p.current.flatMap)return zoomFlat(f);st.fly=null;st.k=clampK(st.k*f);kick()};
 
@@ -959,28 +963,6 @@ function Globe({night,setNight,cities,codes,metric,scale,sel,pins,onSel,region,f
     <div class="legend"><b>${label}</b><${Hint} k=${helpFor(metric,codes)}>${codes.length>1?metric==='rate'?'Residents affected per 100,000':'Residents affected, in total':metric==='rate'?'Rate per 100,000 residents':'Total cases'}<//><i /><div class="steps"><span>Lower Burden</span><span>Moderate</span><span>Higher Burden</span></div>${rich?metric==='rate'&&html`<div class="nums"><span>${show(scale.lo,metric)}</span><span>${show((scale.lo+scale.hi)/2,metric)}</span><span>${show(scale.hi,metric)}</span></div>`:html`<div class="nums"><span>${show(scale.a,metric)}</span><span>${show(scale.mid,metric)}</span><span>${show(scale.b,metric)}</span></div>`}
       ${note&&html`<p class="wide-only">${note}</p>`}${rich&&html`<p class="says">${metric==='rate'?'Each area shows the average rate of the cities around it.':'Each area adds up the cases of the cities around it.'} Hover or click to inspect the nearest city. Zoom in and the color clears to show every city.</p>`}${is3d&&arcs&&html`<p>Arcs are example travel links, not tracked spread.</p>`}</div>
   </section>`;
-}
-
-/* ---------- bottom ad bar ----------
-   The bar itself is in index.html, with notes on where the AdSense numbers go. This slides it in, fills it and closes it. */
-const AD_DELAY=1200;
-function adBar(onLink){
-  const bar=document.getElementById('ad-bar');if(!bar)return;
-  const body=document.body,ins=bar.querySelector('ins.adsbygoogle'),unit=!!ins&&/^ca-pub-\d{8,}$/.test(ins.dataset.adClient)&&/^\d{5,}$/.test(ins.dataset.adSlot);
-  let closed=false,anchor=false;try{closed=sessionStorage.getItem('ghm-ad-closed')==='1'}catch{}
-  const show=on=>{bar.classList.toggle('on',on);bar.inert=!on;body.classList.toggle('ad-on',on||anchor)};
-  const fill=()=>{ // asks Google for an ad; until one arrives, or if none does, the sponsor line stays
-    if(!unit||bar.dataset.asked)return;bar.dataset.asked='1';
-    new MutationObserver(()=>bar.classList.toggle('filled',ins.dataset.adStatus==='filled')).observe(ins,{attributes:true,attributeFilter:['data-ad-status']});
-    if(!document.querySelector('script[src*="adsbygoogle.js"]')){const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+ins.dataset.adClient;document.head.append(s)}
-    try{(window.adsbygoogle=window.adsbygoogle||[]).push({})}catch(e){console.info('No ad:',e.message)}};
-  // Google's own anchor ad takes over the bottom edge when it appears; the timeline then rises by its height instead
-  const google=x=>{const now=x.dataset.anchorStatus==='displayed',h=x.offsetHeight,low=x.getBoundingClientRect().bottom>innerHeight/2;if(now&&(!h||!low))return;if(now===anchor)return;anchor=now;now?body.style.setProperty('--ad',h+'px'):body.style.removeProperty('--ad');show(!now&&!closed&&ready)};
-  const look=n=>{if(n.nodeType===1&&n.matches('ins.adsbygoogle')){google(n);watch.observe(n,{attributes:true,attributeFilter:['data-anchor-status','style']})}},watch=new MutationObserver(ms=>ms.forEach(m=>m.type==='childList'?m.addedNodes.forEach(look):google(m.target)));
-  if(document.querySelector('script[src*="adsbygoogle.js"]')){watch.observe(body,{childList:true});[...body.children].forEach(look)}
-  let ready=false;const timer=setTimeout(()=>{ready=true;if(!closed&&!anchor){show(true);fill()}},AD_DELAY);
-  const click=e=>{if(e.target.closest('.adclose')){closed=true;try{sessionStorage.setItem('ghm-ad-closed','1')}catch{}show(false)}else if(e.target.closest('a[href="#sponsor"]')){e.preventDefault();onLink()}};bar.addEventListener('click',click);
-  return()=>{clearTimeout(timer);watch.disconnect();bar.removeEventListener('click',click);show(false)}
 }
 
 // the brand mark, redrawn bolder for small sizes; the large version is icon.svg
@@ -1265,7 +1247,8 @@ function App({boot}){
   useEffect(()=>{try{window.claude?.hot?.snapshot(()=>live.current)}catch{}const f=()=>{if(aboutOf())toAbout.current(aboutOf());else if(wantsCompare())setPanel('compare');else if(viewOf())setView(viewOf())};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),9000);return()=>clearTimeout(t)},[toast]);
   const openPanel=x=>{setToast(t=>t?.act?null:t);setMenu(false);if(innerWidth<=1100)setSel(null);setPanel(x)},openAbout=(at='methodology')=>{setAbout(at);openPanel('about')};
-  const toAbout=useRef();toAbout.current=openAbout;useEffect(()=>adBar(()=>toAbout.current('sponsor')),[]);
+  const toAbout=useRef();toAbout.current=openAbout;useEffect(()=>{const f=e=>{e.preventDefault();toAbout.current('sponsor')};addEventListener('ghm:sponsor',f);return()=>removeEventListener('ghm:sponsor',f)},[]); // the link in the bottom bar (bottom-bar.js)
+  
   const go=v=>{setToast(t=>t?.act?null:t);setMenu(false);setPanel(p=>p==='sim'?p:null);setView(v);if(v!==view)scrollTo({top:0});try{location.hash=v}catch{}};
   const simD=React.useDeferredValue(sim),yearD=React.useDeferredValue(year),brush=useRef(null); // brush: repaints the map alone, without the page
   const simNow=simOn?simD:null,timed=packOf(yearD,null),proj=packOf(yearD,simNow);

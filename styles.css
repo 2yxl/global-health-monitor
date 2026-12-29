@@ -146,8 +146,8 @@ footer{border-top:1px solid var(--line);padding:32px var(--side) 48px;font-size:
 .tcard .acts{display:flex;align-items:center;gap:8px;margin-top:14px}.tcard .acts>:first-child{margin-right:auto}.tcard .link{min-height:40px;font-size:14px;color:var(--mute)}.tcard .btn:disabled{opacity:.4}
 @media(pointer:coarse){.tcard .btn,.tcard .link{min-height:44px}}@media(max-height:500px){.tcard{padding-bottom:12px}.tcard h3{font-size:19px}.tcard p{font-size:14px;line-height:1.45}.tsteps{margin-top:10px}.tcard .acts{margin-top:8px}}
 /* ---------- bottom ad bar ----------
-   Hidden at first; app.js adds .ad-on to the body after 1.2 seconds, and everything that uses --ad or --lift moves with it. */
-.adbar{position:fixed;z-index:38;left:0;right:0;bottom:0;height:90px;display:flex;align-items:center;justify-content:center;background:#fff;box-shadow:0 -1px 0 var(--line);opacity:0;transform:translateY(100%);pointer-events:none;visibility:hidden;transition:transform var(--glide),opacity .45s ease,visibility 0s .55s}
+   Hidden at first; bottom-bar.js adds .ad-on to the body after 1.2 seconds, and everything that uses --ad or --lift moves with it. */
+.adbar{position:fixed;z-index:900;left:0;right:0;bottom:0;height:90px;display:flex;align-items:center;justify-content:center;background:#fff;box-shadow:0 -1px 0 var(--line);opacity:0;transform:translateY(100%);pointer-events:none;visibility:hidden;transition:transform var(--glide),opacity .45s ease,visibility 0s .55s}
 .ad-on .adbar.on{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:transform var(--glide),opacity .45s ease,visibility 0s}
 .adslot{position:relative;flex:none;width:728px;height:90px}.adslot ins{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:hidden;text-decoration:none;pointer-events:none}.adbar.filled ins{pointer-events:auto}.adbar.filled .adhouse{visibility:hidden}
 .adhouse{display:flex;align-items:center;justify-content:center;gap:20px;height:100%;font-size:14px;color:var(--mute)}.adhouse a{position:relative;z-index:1;font:500 17px/1.4 var(--serif);color:var(--ink);white-space:nowrap;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px}.adhouse a:hover{text-decoration-color:currentColor}
@@ -321,9 +321,9 @@ background:linear-gradient(#fff,#fff) 50% 50%/3px 3px,linear-gradient(#fff,#fff)
 
 /* ---------- flat map (Leaflet) ----------
    The frame never moves aside for a panel, or an empty strip would show; the map centers the city in the free part instead. */
-.hero.flat{background:#0b2a3f}.hero.flat .world,.hero.flat.open .world{transform:none}
+.hero.flat{background:#0b192c}.hero.flat .world,.hero.flat.open .world{transform:none}
 .flatbox{position:absolute;inset:0;isolation:isolate}.flatbox>canvas{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
-#flat-map{position:absolute;inset:0;z-index:0;background:#0b2a3f;font:inherit;outline:0;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}#flat-map.leaflet-drag-target,#flat-map:active{cursor:grabbing}#flat-map.hot{cursor:pointer}
+#flat-map{position:absolute;inset:0;z-index:0;background:#0b192c;font:inherit;outline:0;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}#flat-map.dim{background:#090b10}#flat-map.leaflet-drag-target,#flat-map:active{cursor:grabbing}#flat-map.hot{cursor:pointer}
 #flat-map .leaflet-tile{mix-blend-mode:normal}
 #flat-map.dim::after{content:'';position:absolute;inset:0;z-index:450;background:rgba(5,10,26,.62);pointer-events:none}
 .leaflet-container,.leaflet-container *,.leaflet-bar,.leaflet-bar a,.leaflet-control-attribution{border-radius:0!important}
@@ -400,3 +400,5 @@ body.ad-on:not([style*='--ad']){--tab:0px}.adlabel{left:10px;top:3px;bottom:auto
 .gloss section{scroll-margin-top:80px}.gloss section+section{margin-top:44px;padding-top:36px}.gloss section h2{margin-top:0;font-size:28px}.gloss .short{margin-top:10px;font:400 20px/1.5 var(--serif);color:var(--ink)}.gloss .here{margin-top:18px;padding:14px 16px;border-left:3px solid var(--accent);background:#fff}.gloss .here b{display:block;margin-bottom:2px;font-size:14px}
 @media(min-width:1240.02px) and (max-width:1420px){.top:not(.flat) .roomy{display:none}}
 @media(max-width:820px){.gloss section{scroll-margin-top:112px}.gloss section h2{font-size:24px}.gloss .short{font-size:18px}.hintbox a{display:inline-block;padding:6px 0}}
+/* the other pages leave room under the footer while the bar is there: 104px, or 64px over the smaller bar on phones */
+.doc.ad-on{padding-bottom:calc(var(--ad) + 14px)}

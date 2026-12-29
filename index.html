@@ -144,22 +144,8 @@
 </section>
 <footer><nav class="sitelinks" aria-label="Site pages"><a href="/">Globe</a><a href="/guides.html">Guides</a><a href="/glossary.html">Glossary</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></nav>
 <p class="stamp">Modeled estimates for education. Not official statistics and not medical advice.</p></footer></div>
-<!-- ==================== BOTTOM BAR ====================
-     app.js slides this bar in 1.2 seconds after the page has loaded. Until a real ad fills it, visitors see the "Support & Sponsor" line.
-     To fill it with an AdSense unit, paste your Publisher ID in data-ad-client and the unit's number in data-ad-slot.
-     READ FIRST: AdSense does not allow a 728x90 unit in a bar that stays on screen, nor any such bar on phones
-     (https://support.google.com/adsense/answer/10734935). Fill this in only if Google has approved it for you. Otherwise leave the
-     X's here and use Google's own anchor ads (see the top of this file). For another network or a direct sponsor, replace the <ins> with their code. -->
-<aside id="ad-bar" class="adbar" aria-label="Advertisement" inert>
-  <span class="adlabel">Advertisement</span>
-  <div class="adslot">
-    <p class="adhouse"><span>This monitor is free to use. Ads and sponsors help keep it that way.</span> <a href="#sponsor">Support &amp; Sponsor</a></p>
-    <ins class="adsbygoogle"
-         data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
-         data-ad-slot="XXXXXXXXXX"></ins>
-  </div>
-  <button type="button" class="adclose" aria-label="Close advertisement" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-</aside>
+<!-- The bottom ad bar, the same on every page. Its settings are at the top of that file -->
+<script defer src="/bottom-bar.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
