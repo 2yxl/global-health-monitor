@@ -1157,6 +1157,38 @@ const STORIES=[
   {id:'routes',name:'Global Infectious Routes',cat:'Infectious',arcs:true,spin:true,text:r=>`Infectious rates are highest in ${r}. Arcs are example travel links, not tracked spread.`}];
 // the globe or the flat map; links and browser history from before the two 3D looks became one still open
 const mapOf=m=>m==='flat'?'flat':'globe';
+/* ---------- guided tour ----------
+   Opens by itself once, on a first visit, and any time from "Take a 30-Second Tour" in the Tools menu. The browser remembers that it was
+   finished or closed. Where nothing can be remembered (storage blocked), it never opens by itself, or it would come back on every visit. */
+const TOUR_KEY='ghm_tour_seen_v2',TOUR_WAIT=900,TOUR_GIVE_UP=20000;
+const tourSeen=()=>{try{return localStorage.getItem(TOUR_KEY)==='true'}catch{return true}};
+const rememberTour=()=>{try{localStorage.setItem(TOUR_KEY,'true')}catch{}};
+// what each step points at, its title and its text; "phone" is what differs where the menus are folded away, "touch" what differs without a mouse
+const TOUR=[
+  {at:'.stage',name:'The 3D Satellite Globe & Heatmap',text:'Drag to spin the Earth and scroll to zoom. From space, the thermal map highlights regional health patterns; zoom closer to reveal 8,000+ individual cities.',touch:'Drag to spin the Earth and pinch to zoom. From space, the thermal map highlights regional health patterns; zoom closer to reveal 8,000+ individual cities.'},
+  {at:'.find,.mine',name:'Search & “My City” Snapshot',text:'Search any city, everyday health condition, or ICD-10 code—or click My City to fly straight to your hometown and see its health scorecard.',phone:'Search any city, everyday health condition, or ICD-10 code—or tap the target icon (My City) to fly straight to your hometown and see its health scorecard.'},
+  {at:'.frow>*,#open-filters',name:'Plain-English Filters & Map Modes',text:'Filter by Category, specific condition, region, or switch between the 3D Globe, Flat Map, and Day/Night satellite views.'},
+  {at:'.dock',name:'2015–2026 Historical Timeline',text:'Scrub or press Play on the timeline to watch how rates shifted from 2015 through 2026—and see whether your city’s trend is dropping or rising. Earlier years are modeled.'},
+  {at:'.top .tabs>button,.top .tabs>a,#tools-btn',name:'Analysis, Rankings & Glossary',text:'Switch tabs anytime to explore plain-English charts, air quality (PM2.5) correlations, city rankings, or look up medical terms in the Glossary.',phone:'Open the menu anytime to explore plain-English charts, air quality (PM2.5) correlations, city rankings, or look up medical terms in the Glossary.'}];
+function Tour({step,setStep,done,phone}){
+  const [r,setR]=useState(null),[size,setSize]=useState([0,0,0]),wrap=useRef(),card=useRef(),next=useRef(),s=TOUR[step],last=step===TOUR.length-1;
+  const text=phone&&s.phone||matchMedia('(pointer:coarse)').matches&&s.touch||s.text;
+  // the frame follows what it points at, also while the ad bar slides in or the window changes
+  useEffect(()=>{const look=()=>{const b=[...document.querySelectorAll(s.at)].map(e=>e.getBoundingClientRect()).filter(q=>q.width&&q.height),x=d3.min(b,q=>q.left),y=d3.min(b,q=>q.top),n=b.length?{x,y,w:d3.max(b,q=>q.right)-x,h:d3.max(b,q=>q.bottom)-y}:{x:innerWidth/2,y:0,w:0,h:0};
+      setR(o=>o&&['x','y','w','h'].every(k=>Math.abs(o[k]-n[k])<.5)?o:n);const c=card.current,p=wrap.current;if(c&&p)setSize(o=>{const m=[p.clientWidth,p.clientHeight,c.offsetHeight];return m.every((v,i)=>v===o[i])?o:m})};
+    look();const t=setInterval(look,120);addEventListener('resize',look);addEventListener('scroll',look,true);return()=>{clearInterval(t);removeEventListener('resize',look);removeEventListener('scroll',look,true)}},[step,phone]);
+  useEffect(()=>{next.current?.focus({preventScroll:true})},[step]);
+  // the card goes below its target, else above it, else inside it at the bottom; always within the space above the ad bar
+  const [W,H,h]=size,w=Math.min(380,(W||innerWidth)-24),pad=12,fit=v=>Math.max(pad,Math.min(H-h-pad,v)),big=r&&r.h>H*.45,beside=r&&!big&&r.y+r.h+18+h+pad>H&&r.y-h-18<pad&&r.x+r.w+18+w+pad<=W,x=beside?r.x+r.w+18:r?Math.max(pad,Math.min(W-w-pad,big?r.x+r.w/2-w/2:r.x-6)):0;
+  const y=!r?0:big?fit(Math.min(r.y+r.h,H)-h-24):r.y+r.h+18+h+pad<=H?r.y+r.h+18:fit(r.y-h-18);
+  const tab=e=>{if(e.key!=='Tab')return;const b=[...e.currentTarget.querySelectorAll('button')],i=b.indexOf(document.activeElement);e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()};
+  return html`<div class="tour" ref=${wrap} role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">${r&&html`<div class="hole" style=${big?{left:r.x,top:r.y,width:r.w,height:r.h}:{left:r.x-6,top:r.y-6,width:r.w+12,height:r.h+12}}/>`}
+    <div class="tcard" ref=${card} style=${{left:x,top:y,width:w,visibility:h&&r?'visible':'hidden'}} onKeyDown=${tab}>
+      <div class="thead"><span class="mute small num" aria-live="polite">${step+1} of ${TOUR.length}</span><button class="icon" id="tour-x" aria-label="Close the tour" title="Close" onClick=${()=>done(false)}><${Icon} n="x"/></button></div>
+      <h3 id="tour-title">${s.name}</h3><p id="tour-text">${text}</p>
+      <div class="tsteps" aria-hidden="true">${TOUR.map((t,i)=>html`<i key=${i} class=${i<=step?'on':''}/>`)}</div>
+      <div class="acts">${last?html`<span/>`:html`<button class="link" id="tour-skip" onClick=${()=>done(false)}>Skip</button>`}<button class="btn" id="tour-back" disabled=${!step} onClick=${()=>setStep(step-1)}>Back</button><button class="btn main" id="tour-next" ref=${next} onClick=${()=>last?done(true):setStep(step+1)}>${last?'Start Exploring':'Next'}</button></div></div></div>`;
+}
 const DEFAULT_PINS=['los angeles|united states','tokyo|japan','london|united kingdom'];
 const SETS={All:CODES,...Object.fromEntries(CATS.map(k=>[k.id,CODES.filter(c=>ICD.get(c).category===k.id)]))}; // the codes of each category, always the same lists
 const LISTS=memory(16);
@@ -1217,7 +1249,7 @@ function App({boot}){
   const exportList=async(kind,cs)=>{const set=new Set(codes),out=cs.map(c=>({...plainCity(c),conditions:c.conditions.filter(x=>set.has(x.icd10_code))})),body=kind==='csv'?csvOf(out):jsonOf(out.map(plain),data.at),name='city-health-filtered.'+kind,r=await saveFile(name,body,kind==='csv'?'text/csv':'application/json');
     setToast(r==='saved'?{msg:name+' saved.'}:r==='declined'?{msg:'The export was cancelled.'}:{msg:'This view cannot save files.',act:['Copy instead',async()=>{try{await navigator.clipboard.writeText(body);setToast({msg:'Copied to the clipboard.'})}catch{setToast({msg:'Copying was blocked too. Try another browser.'})}}]})};
   const keys=useRef();keys.current=e=>{
-    if(tour>=0){if(e.key==='Escape')setTour(-1);return}
+    if(tour>=0){if(e.key==='Escape')endTour(false);else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();setTour(Math.max(0,Math.min(TOUR.length-1,tour+(e.key==='ArrowRight'?1:-1))))}return}
     const busy=document.querySelector('dialog[open]'),field=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     if(e.key==='Escape'&&!busy&&!sugg){if(menu){setMenu(false);document.getElementById('tools-btn')?.focus()}else if(panel)setPanel(null);return}
     if(e.ctrlKey||e.metaKey||e.altKey||busy||field)return;
@@ -1225,7 +1257,16 @@ function App({boot}){
     else if(e.key.toLowerCase()==='c'){e.preventDefault();openPanel(panel==='compare'?null:'compare')}};
   useEffect(()=>{const f=e=>keys.current(e);addEventListener('keydown',f);return()=>removeEventListener('keydown',f)},[]);
   useEffect(()=>{if(!menu)return;const t=performance.now(),f=e=>{if(performance.now()-t>GUARD&&!e.target.closest?.('.toolbox'))setMenu(false)};document.addEventListener('pointerdown',f,true);return()=>document.removeEventListener('pointerdown',f,true)},[menu]);
-  const startTour=()=>{setToast(null);setSel(null);setMenu(false);setPanel(null);scrollTo({top:0});setSugg(false);go('globe');requestAnimationFrame(()=>setTour(0))},npin=pins.filter(x=>all.some(c=>c.id===x)).length;
+  // the tour: started by hand it closes whatever is open; "seen" is saved as soon as it ends, however it ends
+  const byHand=useRef(false),startTour=(hand=true)=>{byHand.current=hand;setToast(null);setSel(null);setMenu(false);setPanel(null);scrollTo({top:0});setSugg(false);go('globe');if(webgl)setMap('globe');requestAnimationFrame(()=>setTour(0))};
+  const endTour=whole=>{rememberTour();setTour(-1);if(whole&&welcome)hideWelcome();if(byHand.current)setTimeout(()=>document.getElementById('tools-btn')?.focus({preventScroll:true}),0)};
+  // on a first visit: 900 ms after the globe shows its colors, unless the visitor is already busy with something; then it waits for a quiet moment, and after 20 seconds for the next visit
+  const quiet=useRef();quiet.current=()=>tour<0&&view==='globe'&&!sel&&!panel&&!menu&&!q&&!story&&!brief&&scrollY<80&&!document.hidden&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)&&!document.querySelector('dialog[open],.picklist');
+  useEffect(()=>{if(tourSeen())return;const t0=performance.now();let shown=0,touched=0;const act=()=>{touched=performance.now()},on=['pointerdown','wheel','keydown'];on.forEach(k=>addEventListener(k,act,{passive:true}));
+    const stop=()=>{clearInterval(t);on.forEach(k=>removeEventListener(k,act))},t=setInterval(()=>{const now=performance.now();if(!shown){if(EARTH===false?worldTried:EARTH?.heatNow&&EARTH.g.globeMaterial()?.map||now-t0>8000)shown=now;return}
+      if(now-shown>TOUR_GIVE_UP||tourSeen())return stop();if(now-Math.max(shown,touched)<TOUR_WAIT||!quiet.current())return;stop();startRef.current(false)},100);return stop},[]);
+  const startRef=useRef();startRef.current=startTour;
+  const npin=pins.filter(x=>all.some(c=>c.id===x)).length;
   const openCity=id=>{setSel(id);setPanel(p=>p==='sim'&&innerWidth>1100?p:null);go('globe');scrollTo({top:0,behavior:still?'auto':'smooth'})};
   const visit=id=>{const c=all[INDEX.get(id)];if(region!=='All'&&c?.region!==region)setRegion('All');if(q)setQ('');openCity(id)}; // opens a city even if the filters hid it
   const phone=!useWide(820.02),roomy=useWide(1240),wideBar=useWide(1900),[newsOff,setNewsOff]=useState(()=>{try{return sessionStorage.getItem('ghm-news-closed')==='1'}catch{return false}}),strip=NEWS.length>0&&!wideBar&&!newsOff&&!phone;
@@ -1283,7 +1324,7 @@ function App({boot}){
           ${item('sim-toggle','sliders','What-If Simulator','Ask what cleaner air or more vaccines could do.',()=>openPanel('sim'),0,'card')}
           ${item('saved-views','bookmark','Saved Views','Keep a set of filters and come back to it.',()=>openPanel('views'),0,'card')}
           ${item('share','link','Copy Share Link','To exactly what you see now',()=>share())}
-          ${item('tour','play','Take a 30-Second Tour','See where everything is',startTour)}
+          ${item('tour','play','Take a 30-Second Tour','See where everything is',()=>startTour())}
           ${item('about-open','list','Methodology & Privacy','Where the figures come from',()=>openAbout())}
           <div class="menulinks slim">${PAGES.map(([u,n])=>html`<a key=${u} role="menuitem" href=${u}>${n}</a>`)}</div>
           <p>Last updated ${when(data.at)}</p></div>`}</div>${PAGES.map(([u,n])=>html`<a key=${u} class=${n==='Privacy'?'wide roomy':'wide'} href=${u}>${n}</a>`)}</nav></header>
@@ -1293,7 +1334,7 @@ function App({boot}){
         <${Globe} ...${{cities:regional,all,pins,codes,metric,scale,sel,region,focus,label,map,cmd,night,setNight,brush}} year=${yearD} sim=${simNow} quick=${playing} note=${codeNote} onReady=${setWebgl} onSel=${pickCity}/>
         ${(!phone||telling&&!city)&&html`<section class="stories" aria-label="Stories">${phone&&html`<button class="icon" aria-label="Close this story" onClick=${()=>setStory(null)}><${Icon} n="x"/></button>`}<p class="lab">Start with a question</p><ul>${STORIES.map(t=>html`<li key=${t.id}><button id=${'story-'+t.id} aria-pressed=${telling?.id===t.id} onClick=${()=>tell(t)}>${t.name}</button></li>`)}</ul>
           ${telling&&!city?html`<div class="caption" role="status"><p>${story.text}</p>${telling.act&&html`<button class="link" onClick=${seeAir}>${telling.act}</button>`}</div>`:null}</section>`}
-        ${!city&&(!list.length?html`<${NoMatch} ...${nomatch}/>`:!telling&&welcome&&!panel&&!phone&&html`<div class="welcome" role="note" aria-label="How to explore"><p>${webgl&&map==='globe'?(roomy?html`<b>Deeper red means ${metric==='rate'?'higher disease rates':'more cases'}.</b> Hover or click anywhere on the globe to inspect the nearest city’s exact ICD-10 breakdown.`:html`<b>Deeper red means ${metric==='rate'?'higher disease rates':'more cases'}.</b> Tap anywhere on the globe for the nearest city.`):map==='flat'?(roomy?html`<b>Deeper red means ${metric==='rate'?'higher disease rates':'more cases'}.</b> Scroll to zoom in on smaller cities, drag to move the map, and click a city to open it.`:html`<b>Deeper red means ${metric==='rate'?'higher disease rates':'more cases'}.</b> Pinch to zoom, then tap a city.`):roomy?html`Click any city to inspect its health profile, drag to spin the Earth, or tap <button class="link" onClick=${myCity}>My City</button> to see how your hometown compares.`:html`Tap a city for its health profile, drag to spin the Earth, or try <button class="link" onClick=${myCity}>My City</button>.`}</p><button class="icon" id="welcome-x" aria-label="Dismiss this tip" title="Got it, don’t show again" onClick=${hideWelcome}><${Icon} n="x"/></button></div>`)}
+        ${!city&&(!list.length?html`<${NoMatch} ...${nomatch}/>`:!telling&&welcome&&tour<0&&!panel&&!phone&&html`<div class="welcome" role="note" aria-label="How to explore"><p>${webgl&&map==='globe'?(roomy?html`<b>Deeper red means ${metric==='rate'?'higher disease rates':'more cases'}.</b> Hover or click anywhere on the globe to inspect the nearest city’s exact ICD-10 breakdown.`:html`<b>Deeper red means ${metric==='rate'?'higher disease rates':'more cases'}.</b> Tap anywhere on the globe for the nearest city.`):map==='flat'?(roomy?html`<b>Deeper red means ${metric==='rate'?'higher disease rates':'more cases'}.</b> Scroll to zoom in on smaller cities, drag to move the map, and click a city to open it.`:html`<b>Deeper red means ${metric==='rate'?'higher disease rates':'more cases'}.</b> Pinch to zoom, then tap a city.`):roomy?html`Click any city to inspect its health profile, drag to spin the Earth, or tap <button class="link" onClick=${myCity}>My City</button> to see how your hometown compares.`:html`Tap a city for its health profile, drag to spin the Earth, or try <button class="link" onClick=${myCity}>My City</button>.`}</p><button class="icon" id="welcome-x" aria-label="Dismiss this tip" title="Got it, don’t show again" onClick=${hideWelcome}><${Icon} n="x"/></button></div>`)}
         ${city&&html`<${Side} ...${{city,pool:regional,all,codes,metric,scale,label,trendLabel,code,median}} updated=${data.at} year=${yearD} onShare=${share} onSel=${setSel} onVisit=${visit} onCode=${pickCode} ...${{pins,onPin,simOn}} onBrief=${setBrief}/>`}
         <div class="base">${time}<button class="link peek" onClick=${()=>document.getElementById('glance').scrollIntoView({behavior:still?'auto':'smooth'})}>Key figures<${Icon} n="down"/></button><button class="link peek wideonly" id="about-link" onClick=${()=>openAbout()}>Methodology & Privacy</button></div>
       </div>
@@ -1315,7 +1356,7 @@ function App({boot}){
       <p>Earlier years on the timeline are not records. They follow modeled curves for each condition and region, including the pandemic years, applied to today’s rates and population. PM2.5 values are approximate recent annual means, not monitor readings, and stay the same on the timeline.</p></div>
       <div><h3>Reference organizations</h3><ul>${ORGS.map(([n,u,d])=>html`<li key=${n}><a href=${u} target="_blank" rel="noopener">${n}</a>: ${d}</li>`)}</ul></div></div><p class="stamp" id="stamp">Last updated ${when(data.at)}. <button class="link" id="about-foot" onClick=${()=>openAbout()}>Methodology & Privacy</button></p></footer>
     <${F.Brief} city=${brief&&all.find(c=>c.id===brief)||null} data=${data} simOn=${simOn} year=${yearD} url=${SITE+'/'+linkOf({city:slugs.get(brief),year})} close=${()=>setBrief(null)} saveFile=${saveFile}/>
-    ${tour>=0&&html`<${F.Tour} step=${tour} setStep=${setTour}/>`}
+    ${tour>=0&&html`<${Tour} step=${tour} setStep=${setTour} done=${endTour} phone=${phone}/>`}
     ${toast&&html`<div class="toast" role="status">${toast.link&&html`<${Icon} n="check"/>`}<span>${toast.msg}</span>${toast.act&&html`<button onClick=${()=>{const f=toast.act[1];setToast(null);f()}}>${toast.act[0]}</button>`}</div>`}`;
 }
 class Guard extends React.Component{constructor(p){super(p);this.state={bad:false}}static getDerivedStateFromError(){return {bad:true}}render(){return this.state.bad?html`<div id="boot" role="alert"><p>Something went wrong on this page.</p><button class="btn" onClick=${()=>location.assign('/')}>Start again</button></div>`:this.props.children}}
