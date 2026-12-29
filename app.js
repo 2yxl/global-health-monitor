@@ -1173,11 +1173,12 @@ const TOUR=[
 function Tour({step,setStep,done,phone}){
   const [r,setR]=useState(null),[size,setSize]=useState([0,0,0]),wrap=useRef(),card=useRef(),next=useRef(),s=TOUR[step],last=step===TOUR.length-1;
   const text=phone&&s.phone||matchMedia('(pointer:coarse)').matches&&s.touch||s.text;
-  // the frame follows what it points at, also while the ad bar slides in or the window changes
-  useEffect(()=>{const look=()=>{const b=[...document.querySelectorAll(s.at)].map(e=>e.getBoundingClientRect()).filter(q=>q.width&&q.height),x=d3.min(b,q=>q.left),y=d3.min(b,q=>q.top),n=b.length?{x,y,w:d3.max(b,q=>q.right)-x,h:d3.max(b,q=>q.bottom)-y}:{x:innerWidth/2,y:0,w:0,h:0};
+  // Measured before the new step is drawn, so card and outline are in place from its first frame. Then checked on every frame, because the ad bar
+  // or the window can move what the outline is around
+  useLayoutEffect(()=>{const look=()=>{const b=[...document.querySelectorAll(s.at)].map(e=>e.getBoundingClientRect()).filter(q=>q.width&&q.height),x=d3.min(b,q=>q.left),y=d3.min(b,q=>q.top),n=b.length?{x,y,w:d3.max(b,q=>q.right)-x,h:d3.max(b,q=>q.bottom)-y}:{x:innerWidth/2,y:0,w:0,h:0};
       setR(o=>o&&['x','y','w','h'].every(k=>Math.abs(o[k]-n[k])<.5)?o:n);const c=card.current,p=wrap.current;if(c&&p)setSize(o=>{const m=[p.clientWidth,p.clientHeight,c.offsetHeight];return m.every((v,i)=>v===o[i])?o:m})};
-    look();const t=setInterval(look,120);addEventListener('resize',look);addEventListener('scroll',look,true);return()=>{clearInterval(t);removeEventListener('resize',look);removeEventListener('scroll',look,true)}},[step,phone]);
-  useEffect(()=>{next.current?.focus({preventScroll:true})},[step]);
+    look();let t=requestAnimationFrame(function f(){look();t=requestAnimationFrame(f)});return()=>cancelAnimationFrame(t)},[step,phone]);
+  useLayoutEffect(()=>{next.current?.focus({preventScroll:true})},[step]);
   // the card goes below its target, else above it, else inside it at the bottom; always within the space above the ad bar
   const [W,H,h]=size,w=Math.min(380,(W||innerWidth)-24),pad=12,fit=v=>Math.max(pad,Math.min(H-h-pad,v)),big=r&&r.h>H*.45,beside=r&&!big&&r.y+r.h+18+h+pad>H&&r.y-h-18<pad&&r.x+r.w+18+w+pad<=W,x=beside?r.x+r.w+18:r?Math.max(pad,Math.min(W-w-pad,big?r.x+r.w/2-w/2:r.x-6)):0;
   const y=!r?0:big?fit(Math.min(r.y+r.h,H)-h-24):r.y+r.h+18+h+pad<=H?r.y+r.h+18:fit(r.y-h-18);
