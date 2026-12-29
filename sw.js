@@ -1,13 +1,14 @@
 // Global City Health & Disease Monitor: service worker
-// Your own files are network-first: always fresh online, last saved copy offline.
+// Pages, styles and scripts are network-first: always fresh online, last saved copy offline.
+// The two big data files open from the saved copy at once and are renewed behind the scenes (see savedFirst).
 // Pinned library versions and globe pictures never change, so they are cache-first.
-const VERSION = 'v21'; // change this to clear every visitor's saved copy
+const VERSION = 'cache-v2'; // change this to clear every visitor's saved copy
 const CACHE = 'ghm-' + VERSION;
 
 const CORE = [
   '/', '/index.html', '/styles.css', '/data.js', '/features.js',
   '/app.js', '/world.json', '/manifest.json', '/icon.svg',
-  '/guides.html', '/about.html', '/contact.html', '/privacy.html'
+  '/guides.html', '/glossary.html', '/about.html', '/contact.html', '/privacy.html'
 ];
 
 // The app cannot start offline without these. Keep them the same as in index.html and app.js.
@@ -71,6 +72,17 @@ async function networkFirst(event) {
   }
 }
 
+// data.js and world.json: the saved copy at once, and a fresh one for the next visit. data.js carries the daily headlines, so a copy
+// older than DAY is not used while online.
+const SAVED = ['/data.js', '/world.json'], DAY = 24 * 3600 * 1000;
+async function savedFirst(event, path) {
+  const cache = await caches.open(CACHE), saved = await cache.match(path);
+  const fresh = fetch(new Request(path, { cache: 'no-cache' })).then(async res => { if (res.ok) await cache.put(path, res.clone()); return res; });
+  const age = saved ? Date.now() - Date.parse(saved.headers.get('date') || 0) : Infinity;
+  if (saved && (path === '/world.json' || age < DAY)) { event.waitUntil(fresh.catch(() => {})); return saved; }
+  try { const res = await fresh; return res.ok || !saved ? res : saved; } catch (err) { if (saved) return saved; throw err; }
+}
+
 async function cacheFirst(event) {
   const { url } = event.request;
   const cache = await caches.open(CACHE);
@@ -85,7 +97,7 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin === self.location.origin) event.respondWith(networkFirst(event));
+  if (url.origin === self.location.origin) event.respondWith(SAVED.includes(url.pathname) ? savedFirst(event, url.pathname) : networkFirst(event));
   else if (LIB_HOSTS.includes(url.hostname)) event.respondWith(cacheFirst(event));
   // anything else goes straight to the network
 });

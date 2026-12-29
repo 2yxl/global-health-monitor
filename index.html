@@ -32,6 +32,13 @@
 <meta name="apple-mobile-web-app-title" content="Health Monitor">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The first view needs these, so the browser starts on them at once instead of waiting for the scripts to ask -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+<link rel="preconnect" href="https://services.arcgisonline.com" crossorigin>
+<script>{ const i = window.earthPicture = new Image(); i.crossOrigin = 'anonymous'; i.src = 'https://unpkg.com/three-globe@2.45.7/example/img/earth-blue-marble.jpg'; }</script>
+<link rel="preload" as="fetch" href="/world.json" crossorigin="anonymous">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
 <link rel="stylesheet" href="styles.css">
 <noscript><style>#boot{display:none}</style></noscript>
@@ -117,23 +124,24 @@
 <!-- Everything inside #root is plain HTML that search engines and visitors without JavaScript can read. When app.js starts, it draws the
      app in its place, keeps the links and shows the "about-monitor" section again under the globe. -->
 <div id="root"><header class="top flat"><div class="brand"><h1><img class="mark" src="/icon.svg" alt="" width="34" height="34">Global City Health Monitor</h1></div>
-<nav class="tabs" aria-label="Main"><a href="/">Globe</a><a href="/#analytics">Analysis</a><a href="/#rankings">Rankings</a><a href="/guides.html">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></nav></header>
+<nav class="tabs" aria-label="Main"><a href="/">Globe</a><a href="/#analytics">Analysis</a><a href="/#rankings">Rankings</a><a href="/guides.html">Guides</a><a href="/glossary.html">Glossary</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></nav></header>
 <div id="boot" role="status">Loading the globe and charts</div>
 <noscript><p class="nojs">The interactive globe needs JavaScript. You can read about the project below, and the <a href="/guides.html">health guides</a> work without it.</p></noscript>
 <section id="about-monitor" class="intro-block" aria-labelledby="about-monitor-title">
 <h2 id="about-monitor-title">What Is the Global City Health &amp; Disease Monitor?</h2>
 <div>
-<p>It is a free, interactive atlas of health in more than 12,000 cities. It covers 22 common conditions, from high blood pressure, asthma and type 2 diabetes to tuberculosis, malaria and depression. Each has its everyday name and its ICD-10 code, the label that doctors and researchers use.</p>
-<p>Search for a city to see its most common conditions, its typical air quality (PM2.5) and how it compares with the rest of the world. You can switch between a heatmap, pins and a flat map, move through the years 2015 to 2026, put cities side by side, or download a ranked table.</p>
-<p>All disease rates are modeled estimates made for education. They follow broad regional and national patterns and are not official counts or medical advice. <a href="/about.html">Read how the figures are made</a>.</p>
+<p>It is a free, interactive atlas of health in more than 12,000 cities. It covers 22 common conditions, from high blood pressure, asthma and type 2 diabetes to tuberculosis, malaria and depression. Each has its everyday name and its <a class="term" href="/glossary.html#icd-10" title="The international list of codes for diseases">ICD-10</a> code, the label that doctors and researchers use.</p>
+<p>Search for a city to see its most common conditions, its typical air quality (<a class="term" href="/glossary.html#pm25" title="Fine dust in the air, small enough to reach deep into the lungs">PM2.5</a>) and how it compares with the rest of the world. You can switch between a heatmap, pins and a flat map, move through the years 2015 to 2026, put cities side by side, or download a ranked table.</p>
+<p>All disease rates are <a class="term" href="/glossary.html#baseline" title="Built from patterns, where no direct count exists">modeled estimates</a> made for education. They follow broad regional and national patterns and are not official counts or medical advice. <a href="/about.html">Read how the figures are made</a>.</p>
 </div>
 <div><h3>Start with a guide</h3><ul>
 <li><a href="/guides.html#icd-10">Understanding ICD-10 codes</a>: how one short label lets the whole world count the same disease</li>
 <li><a href="/guides.html#pm25">Air quality and your lungs</a>: what PM2.5 is, and what counts as clean</li>
 <li><a href="/guides.html#rates">Why rates use 100,000 residents</a>: the fair way to compare a big city with a small one</li>
+<li><a href="/glossary.html">Glossary</a>: seven health terms in everyday English</li>
 </ul></div>
 </section>
-<footer><nav class="sitelinks" aria-label="Site pages"><a href="/">Globe</a><a href="/guides.html">Guides</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></nav>
+<footer><nav class="sitelinks" aria-label="Site pages"><a href="/">Globe</a><a href="/guides.html">Guides</a><a href="/glossary.html">Glossary</a><a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy</a></nav>
 <p class="stamp">Modeled estimates for education. Not official statistics and not medical advice.</p></footer></div>
 <!-- ==================== BOTTOM BAR ====================
      app.js slides this bar in 1.2 seconds after the page has loaded. Until a real ad fills it, visitors see the "Support & Sponsor" line.
@@ -151,20 +159,18 @@
   </div>
   <button type="button" class="adclose" aria-label="Close advertisement" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </aside>
-<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
-<script src="https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js"></script>
-<script src="data.js"></script>
-<script src="features.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script defer src="https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js"></script>
+<script defer src="data.js"></script>
+<script defer src="features.js"></script>
 <script>
 // Gives each shared address (?city=... or ?icd=...) its own title, description and canonical link for search engines.
 // The canonical tag is written here, once, because a fixed one in <head> would tell Google that every city page is the homepage.
-(() => {
+document.addEventListener('DOMContentLoaded', () => { // data.js is there by then
   const site = 'https://globalhealthmonitor.org/', query = new URLSearchParams(location.search);
   const slug = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/gi, 'l').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   let url = site, title = '', text = '';
@@ -205,9 +211,12 @@
     set('meta[property="og:title"]', title); set('meta[property="og:description"]', text); set('meta[property="og:url"]', url);
     set('meta[name="twitter:title"]', title); set('meta[name="twitter:description"]', text);
   }
-})();
+});
 </script>
-<script src="app.js"></script>
+<script defer src="app.js"></script>
+<!-- The charts are not part of the first view, so their library comes last -->
+<script defer src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
+<script defer id="charts-js" src="https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

@@ -1,7 +1,7 @@
 (()=>{
 /* ---------- start-up checks ----------
    A library or data.js can fail to load (a blocker, a dropped connection, a bad edit). Say so in plain words instead of loading forever. */
-const lost=['React','ReactDOM','htm','d3','Recharts','makeFeatures','ICD_ROWS','COUNTRY_ROWS','CITY_ROWS','PROFILES','PROFILE_CODES'].filter(k=>!window[k]);
+const lost=['React','ReactDOM','htm','d3','makeFeatures','ICD_ROWS','COUNTRY_ROWS','CITY_ROWS','PROFILES','PROFILE_CODES'].filter(k=>!window[k]);
 const sorry=()=>{const b=document.getElementById('boot')||document.getElementById('root');b.innerHTML='<p>Part of this page did not load. Check your connection, then try again.</p><button class="btn" type="button">Reload the page</button>';b.querySelector('button').onclick=()=>location.reload()};
 if(lost.length){console.warn('Global City Health Monitor could not start. Missing: '+lost.join(', '));return sorry()}
 const {ICD_ROWS,COUNTRY_ROWS,CITY_ROWS,PROFILES,PROFILE_CODES}=window; // needed
@@ -9,7 +9,7 @@ const TRENDS=window.TRENDS||{},COUNTRY_PM25=window.COUNTRY_PM25||{},REGION_PM25=
 const GlobeGL=window.Globe; // the globe.gl library, kept before this file's own Globe component takes the name
 const {useState,useEffect,useLayoutEffect,useMemo,useRef,useCallback}=React;
 const html=htm.bind(React.createElement);
-const R=Recharts, still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const R=new Proxy({},{get:(_,k)=>window.Recharts?.[k]}), still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- categories, ICD-10 registry ---------- */
 const CATS=[['Cardiovascular','#d1432f'],['Respiratory','#2f6fd0'],['Metabolic','#c08a10'],['Infectious','#0b8f78'],['Neurological/Mental Health','#8e55b5']].map(([id,color])=>({id,color,name:({Cardiovascular:'Heart & Circulation',Respiratory:'Lungs & Breathing',Metabolic:'Diabetes & Thyroid',Infectious:'Infections','Neurological/Mental Health':'Brain & Mental Health'})[id]})); // id is the medical name, name the everyday one
@@ -49,6 +49,12 @@ route:'<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.
 down:'<path d="m6 9 6 6 6-6"/>'}; // Lucide (ISC)
 const Icon=({n})=>html`<svg class="i" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML=${{__html:ICONS[n]}}/>`;
 
+/* ---------- charts arrive a little later ----------
+   Recharts is not needed for the globe, so index.html loads it after the page. Until it is there, a chart's place says so. */
+let chartState=window.Recharts?1:0;const chartWaiters=new Set(),chartsAre=n=>{if(chartState!==1){chartState=n;chartWaiters.forEach(f=>f(n))}};
+{const s=document.getElementById('charts-js');if(!chartState){if(s){s.addEventListener('load',()=>chartsAre(window.Recharts?1:-1));s.addEventListener('error',()=>chartsAre(-1));if(window.Recharts)chartState=1}else chartState=-1}addEventListener('load',()=>{if(window.Recharts)chartsAre(1);else if(chartState===0)chartsAre(-1)})}
+const withCharts=(C,high=220)=>props=>{const [ok,set]=useState(chartState);useEffect(()=>{set(chartState);chartWaiters.add(set);return()=>chartWaiters.delete(set)},[]);return ok===1?html`<${C} ...${props}/>`:html`<p class="mute small chartwait" style=${{minHeight:high}} role="status">${ok?'The charts could not load. Check your connection and reload the page.':'Loading the chart'}</p>`};
+
 /* ---------- formatting ---------- */
 const int=n=>n>0&&n<10?String(+n.toFixed(1)):Math.round(n).toLocaleString('en-US');
 const short=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(n>=1e8?0:1)+'M':n>=1e4?Math.round(n/1e3)+'K':int(n);
@@ -57,7 +63,7 @@ const when=t=>t==null||isNaN(new Date(t))?'date not available':new Date(t).toLoc
 const signed=p=>p==null?'–':Math.abs(p)<.005?'0.00%':(p>0?'+':'−')+Math.abs(p).toFixed(2)+'%';
 const times=k=>k>100?'more than 100':k>=10?String(Math.round(k)):k.toFixed(1);
 const show=(v,m)=>m==='rate'?int(v):short(v);
-const fold=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’]/g,"'").replace(/ł/gi,"l").toLowerCase().trim();
+const fold=s=>/^[\x20-\x7e]*$/.test(s=String(s))?s.toLowerCase().trim():s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’]/g,"'").replace(/ł/gi,"l").toLowerCase().trim();
 const idOf=(a,b)=>fold(a)+'|'+fold(b);
 const ISO=Object.fromEntries(COUNTRY_ROWS.split('\n').map(l=>l.split('|')).map(p=>[fold(p[0]),p[1]]));
 const flag=c=>{const i=ISO[fold(c)];return i?String.fromCodePoint(...[...i].map(x=>127397+x.charCodeAt(0))):''};
@@ -184,25 +190,27 @@ function useScale(codes,metric){return SCALES[nameOf(codes)+metric]??=(()=>{cons
 const TIER={lo:'Lower',mid:'Moderate',hi:'Higher'};
 // plain-English help for the technical words
 const HELP={
-  rate:'Estimated people affected out of every 100,000 residents, making big and small cities fair to compare.',
-  rates:'The estimated number of residents, out of every 100,000, with at least one of these conditions. Someone with several is counted once.',
-  overlap:'Many people have more than one condition. High blood pressure, heart disease and diabetes often go together, so adding up their rates would count the same person again and again.',
-  total:'The estimated number of people affected in the whole city, so bigger cities usually come out higher.',
-  burden:'Disease burden is the share of residents with at least one of the conditions shown. Places that test and diagnose more can come out higher.',
-  air:'PM2.5 is fine dust from traffic, smoke and industry, small enough to reach deep into the lungs. The World Health Organization advises 5 µg/m³ or less.',
-  icd:'ICD-10 is the international list of codes that doctors use to name diseases. You never need the codes here.',
-  change:'The modeled day-to-day drift in the rate, from the change over the latest year. It is not a count of new cases.',
-  median:'The middle city: half of all cities are higher and half are lower.',
-  people:'Everyone living in the cities shown. Suburbs that belong to a big city’s metro area are counted only once.',
-  cases:'Estimated residents with at least one of these conditions, so bigger cities usually come out higher. Someone with several is counted once.'};
-// a word with a dotted line: point at it, tab to it or tap it to read what it means
+  rate:['Estimated people affected out of every 100,000 residents.','rate'],
+  rates:['Residents with at least one of these conditions, out of every 100,000. Nobody is counted twice.','rate'],
+  overlap:['Many people have more than one condition, so rates cannot simply be added up.','comorbidity'],
+  total:['Estimated people affected in the whole city. Bigger cities usually have more.','rate'],
+  burden:['The share of residents with at least one of the conditions shown.','burden'],
+  air:['PM2.5 is fine dust in the air. WHO advises a yearly average of 5 µg/m³ or less.','pm25'],
+  icd:['ICD-10 is the international list of codes for diseases. I10, for example, is high blood pressure.','icd-10'],
+  change:['The modeled day-to-day drift in the rate. It is not a count of new cases.','baseline'],
+  median:['The middle city: half of all cities are higher and half are lower.','rate'],
+  people:['Everyone living in the cities shown. Suburbs of a big city are counted once.','rate'],
+  cases:['Estimated residents with at least one of these conditions. Nobody is counted twice.','comorbidity'],
+  model:['An estimate made by a model, not a record of what was measured.','baseline']}; // one line each, and its place in glossary.html
+// a word with a dotted line: point at it, tab to it or tap it to read what it means, with a link to the glossary
 let hintId=0;
 const helpFor=(metric,codes)=>metric==='total'?codes.length>1?'cases':'total':codes.length>1?'rates':'rate';
 function Hint({k,children}){
-  const [at,setAt]=useState(null),id=useMemo(()=>'hint-'+ ++hintId,[]),ref=useRef();
-  const open=()=>{const b=ref.current.getBoundingClientRect(),w=Math.min(272,innerWidth-24),up=b.top>innerHeight*.6;setAt({width:w,left:Math.max(12,Math.min(b.left,innerWidth-w-12)),...(up?{bottom:innerHeight-b.top+8}:{top:b.bottom+8})})},close=()=>setAt(null);
-  useEffect(()=>{if(!at)return;const out=e=>{if(!ref.current?.contains(e.target))close()};document.addEventListener('pointerdown',out,true);document.addEventListener('scroll',close,true);return()=>{document.removeEventListener('pointerdown',out,true);document.removeEventListener('scroll',close,true)}},[!at]);
-  return html`<button type="button" class="hint" ref=${ref} aria-describedby=${at?id:undefined} onPointerEnter=${e=>e.pointerType!=='touch'&&open()} onPointerLeave=${e=>e.pointerType!=='touch'&&close()} onFocus=${open} onBlur=${close} onClick=${e=>{e.stopPropagation();open()}} onKeyDown=${e=>{if(e.key==='Escape'&&at){e.stopPropagation();close()}}}>${children}</button>${at&&ReactDOM.createPortal(html`<div class="hintbox" id=${id} role="tooltip" style=${at}>${HELP[k]}</div>`,document.body)}`}
+  const [at,setAt]=useState(null),id=useMemo(()=>'hint-'+ ++hintId,[]),ref=useRef(),box=useRef(),timer=useRef(0),[text,place]=HELP[k];
+  const open=()=>{clearTimeout(timer.current);const b=ref.current.getBoundingClientRect(),w=Math.min(264,innerWidth-24),up=b.top>innerHeight*.6;setAt({width:w,left:Math.max(12,Math.min(b.left,innerWidth-w-12)),...(up?{bottom:innerHeight-b.top+6}:{top:b.bottom+6})})},close=()=>{clearTimeout(timer.current);setAt(null)};
+  const soon=()=>{clearTimeout(timer.current);timer.current=setTimeout(close,220)},stay=()=>clearTimeout(timer.current); // time to move the pointer onto the link
+  useEffect(()=>{if(!at)return;const out=e=>{if(!ref.current?.contains(e.target)&&!box.current?.contains(e.target))close()};document.addEventListener('pointerdown',out,true);document.addEventListener('scroll',close,true);return()=>{clearTimeout(timer.current);document.removeEventListener('pointerdown',out,true);document.removeEventListener('scroll',close,true)}},[!at]);
+  return html`<button type="button" class="hint" ref=${ref} aria-describedby=${at?id:undefined} onPointerEnter=${e=>e.pointerType!=='touch'&&open()} onPointerLeave=${e=>e.pointerType!=='touch'&&soon()} onFocus=${open} onBlur=${e=>{if(!box.current?.contains(e.relatedTarget))soon()}} onClick=${e=>{e.stopPropagation();open()}} onKeyDown=${e=>{if(e.key==='Escape'&&at){e.stopPropagation();close()}else if(e.key==='Tab'&&!e.shiftKey&&at&&box.current){e.preventDefault();box.current.querySelector('a').focus()}}}>${children}</button>${at&&ReactDOM.createPortal(html`<div class="hintbox" ref=${box} style=${at} onPointerEnter=${stay} onPointerLeave=${e=>e.pointerType!=='touch'&&soon()} onClick=${e=>e.stopPropagation()} onKeyDown=${e=>{if(e.key==='Escape'||e.key==='Tab'){e.stopPropagation();e.preventDefault();ref.current.focus();close()}}}><span id=${id} role="tooltip">${text}</span> <a href=${'/glossary.html#'+place} target="_blank" rel="noopener">Glossary</a></div>`,document.body)}`}
 const Badge=({t,small})=>html`<span class="badge ${t}">${TIER[t]}${small?'':' burden'}</span>`;
 const Code=({c,onPick,bare})=>{const m=ICD.get(c),txt=(bare?'':'ICD-10 ')+c;return onPick?html`<button class="icd" title="${m.formal}, ICD-10 code ${c}. ${m.chapter}. Select to show it on the map." onClick=${e=>{e.stopPropagation();onPick(c)}}>${txt}</button>`:html`<span class="icd" title="Medical reference code for ${m.formal}">${txt}</span>`};
 const Air=({v,note})=>{const a=airOf(v);return html`<span class="air ${a[2]}" title="Average fine dust (PM2.5) in the air over a year, ${a[3]} µg/m³. Modeled estimate.">${note?'':'PM2.5 '}${+v.toFixed(1)} µg/m³ <b>${a[1]}</b></span>`};
@@ -314,13 +322,17 @@ const lightsOf=map=>{const c=document.createElement('canvas');c.width=2048;c.hei
   g.putImageData(d,0,0);const t=map.clone();t.source=new map.source.constructor(c);t.needsUpdate=true;return t};
 /* ---------- satellite tiles ----------
    The globe streams map tiles at every height, sharper and sharper on the way down. One picture of the whole Earth stays just
-   underneath, so there is never a black hole while tiles load, when a provider is down, or offline. */
+   underneath, so there is never a black hole while tiles load, when a provider is down, or offline.
+   The engine asks for every tile of every level that a zoom passes through, which can be thousands, and never asks twice for one that
+   failed. So its wishes go into a queue here: tiles that the view needs now come first, a rough layer before the sharp one and the middle
+   before the edges; the rest wait and cost nothing; a failed or stuck tile is tried again at the other address. */
 const ESRI_KEY='';  // optional: ArcGIS Location Platform key, then the same imagery comes from Esri's signed-in service
 const CARTO_KEY=''; // optional: free key from carto.com/basemaps/apikey, then night uses CARTO's Dark Matter map without labels
-const esri=(x,y,l)=>ESRI_KEY?`https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}?token=${ESRI_KEY}`:`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}`;
-const carto=(x,y,l)=>`https://basemaps.cartocdn.com/rastertiles/dark_nolabels/${l}/${x}/${y}@2x.png?key=${CARTO_KEY}`;
+const esri=(x,y,l)=>ESRI_KEY?`https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}?token=${ESRI_KEY}`:`https://${(x+y)%2?'server':'services'}.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}`; // two addresses of the same service, each with its own connections
+const carto=(x,y,l)=>`https://${'abcd'[(x+y)%4]}.basemaps.cartocdn.com/rastertiles/dark_nolabels/${l}/${x}/${y}@2x.png?key=${CARTO_KEY}`;
 const DAY={url:esri,px:256,look:0},NIGHT=CARTO_KEY?{url:carto,px:512,look:2}:{url:esri,px:256,look:1}; // without a CARTO key, night is the same sharp imagery, darkened: no labels either way
-const MAX_LEVEL=13,MAX_TILES=innerWidth<800?300:560;
+const MAX_LEVEL=10, // the finest level. 10 is what a sharp screen can show at the lowest height; 8 loads about 4 times fewer tiles there, but looks soft
+  MAX_TILES=innerWidth<800?300:560;
 const LOOK={uLook:{value:0},uNear:{value:0},uLights:{value:null},uGlow:{value:1}}; // shared by the picture and every tile
 // by day the imagery keeps its natural colors, a touch darker from afar, and the pale sea of the tiles is brought back to deep blue; by night it is dark, with the city lights laid over it
 const dress=(m,tile)=>{if(m.userData.dressed)return;m.userData.dressed=true;m.onBeforeCompile=s=>{Object.assign(s.uniforms,LOOK);
@@ -334,15 +346,38 @@ const dress=(m,tile)=>{if(m.userData.dressed)return;m.userData.dressed=true;m.on
   if(uLook>.5){vec3 n=normalize(vAt);vec2 at=vec2(fract(.75-atan(n.z,n.x)/6.2831853),asin(n.y)/3.14159265+.5);totalEmissiveRadiance+=textureLod(uLights,at,0.).rgb*mix(1.,min(1.,dot(diffuseColor.rgb,vec3(5.))),uNear)*uGlow;}`)};
   m.customProgramCacheKey=()=>'look'+(tile?1:0);m.needsUpdate=true};
 // how many tile pixels the screen can show decides the tile level, so Retina screens get one level more
-const sharpness=E=>{if(E.tiles)E.tiles.thresholds.forEach((_,i,a)=>{a[i]=.0158*(E.el.clientHeight||700)*Math.min(devicePixelRatio||1,2)*256/(E.night?NIGHT:DAY).px/2**i})};
+const sharpness=E=>{if(E.tiles)E.tiles.thresholds.forEach((_,i,a)=>{a[i]=.0158*(E.el.clientHeight||700)*Math.min(devicePixelRatio||1,1.5)*256/(E.night?NIGHT:DAY).px/2**i})};
+const other=url=>url.includes('//services.arc')?url.replace('//services.arc','//server.arc'):url.replace('//server.arc','//services.arc');
+const TILES=(()=>{
+  const MOST=12,STUCK=7000,waiting=new Set(),busy=new Set();let view=null,last=null;
+  // which tile an address belongs to is noted when the engine asks for it
+  const note=(x,y,l,url)=>{last={x,y,l,url};return url};
+  // how much a tile is wanted: less than 0 is not now
+  const want=j=>{if(!view)return 0;const off=Math.acos(Math.max(-1,Math.min(1,j.u[0]*view.u[0]+j.u[1]*view.u[1]+j.u[2]*view.u[2])));if(off>view.wide+j.size)return -1;return j.l===view.l?100-off:j.l<view.l&&j.l>=view.l-3&&(view.l-j.l)%3===0?200-off:-1};
+  const free=j=>{busy.delete(j);clearTimeout(j.timer);pump()};
+  const start=j=>{waiting.delete(j);busy.add(j);j.tries++;const url=j.tries%2?j.url:other(j.url);j.timer=setTimeout(()=>again(j),STUCK);delete j.img.src;j.img.src=url};
+  const again=j=>{busy.delete(j);clearTimeout(j.timer);if(j.tries<6){j.after=performance.now()+(j.tries<2?150:900*j.tries);waiting.add(j);setTimeout(pump,j.after-performance.now()+20)}pump()};
+  function pump(){while(busy.size<MOST&&waiting.size){let best=null,most=-1;const now=performance.now();for(const j of waiting){if(j.after>now)continue;const w=want(j);if(w>=0&&w>most){most=w;best=j}}if(!best)return;start(best)}}
+  // the engine makes an image element and sets its address; the address is held back until it is this tile's turn
+  const hold=img=>{let j=null;img.addEventListener('error',e=>{if(!j||j.tries>=6)return j&&free(j);e.stopImmediatePropagation();again(j)});img.addEventListener('load',()=>j&&free(j));
+    Object.defineProperty(img,'src',{configurable:true,get:()=>last?.url||'',set(url){delete img.src;if(!last||last.url!==url){img.src=url;return}
+      const {x,y,l}=last,n=2**l,lat=y2=>Math.atan(Math.sinh(Math.PI*(1-2*y2/n)))/RAD;j={x,y,l,url,img,tries:0,after:0,u:polar(lat(y+.5),(x+.5)/n*360-180),size:Math.PI/n*1.45};LEVELS.set(img,l);waiting.add(j)}})};
+  return {note,
+    // runs the engine's own search for tiles, with new images held back
+    watch(run){const make=document.createElementNS;document.createElementNS=function(ns,tag,...o){const el=make.call(document,ns,tag,...o);if(tag==='img')hold(el);return el};try{run()}finally{delete document.createElementNS}pump()},
+    look(v){view=v;pump()},clear(){waiting.clear()},get left(){return busy.size}}})();
+const LEVELS=new WeakMap(); // image -> level, so that a sharper tile is always drawn over a rougher one
 function findTiles(E){
   let t=null,ball=null;E.g.scene().traverse(o=>{if(o.thresholds&&o.updatePov)t=o;if(o.isMesh&&o.parent?.__globeObjType==='globe'&&o.material===E.g.globeMaterial()&&!o.under)ball=o});
   if(!t||!ball?.geometry?.getAttribute?.('position'))return;E.tiles=t;sharpness(E);
   const under=new ball.constructor(ball.geometry,ball.material);under.under=true;under.rotation.copy(ball.rotation);under.scale.setScalar(.997);under.raycast=()=>{};ball.parent.add(under);
   const add=t.add,look=t.updatePov,most=E.g.renderer().capabilities.getMaxAnisotropy();let eye=null,last=0,later=0;
-  t.add=o=>{if(o.material?.map){dress(o.material,true);o.material.map.anisotropy=Math.min(8,most)}o.raycast=()=>{};return add.call(t,o)};
+  t.add=o=>{if(o.material?.map){o.renderOrder=(LEVELS.get(o.material.map.image)||0)/100;dress(o.material,true);o.material.map.anisotropy=Math.min(8,most)}o.raycast=()=>{};return add.call(t,o)};
   // tiles are chosen from a camera that sees no farther than the horizon, so the far side of the Earth is never downloaded, and at most 8 times a second
-  const now=cam=>{last=performance.now();eye??=cam.clone();eye.position.copy(cam.position);eye.quaternion.copy(cam.quaternion);eye.fov=cam.fov*1.15;eye.aspect=cam.aspect;eye.near=cam.near;const d=cam.position.length();eye.far=Math.sqrt(Math.max(1,d*d-1e4))*1.05;eye.updateProjectionMatrix();look.call(t,eye)};
+  const now=cam=>{last=performance.now();eye??=cam.clone();eye.position.copy(cam.position);eye.quaternion.copy(cam.quaternion);eye.fov=cam.fov*1.15;eye.aspect=cam.aspect;eye.near=cam.near;const d=cam.position.length();eye.far=Math.sqrt(Math.max(1,d*d-1e4))*1.05;eye.updateProjectionMatrix();TILES.watch(()=>look.call(t,eye));
+    // the part of the Earth in view: a circle around the middle, out to the corners of the screen or to the horizon
+    const p=cam.position,s=Math.atan(Math.tan(cam.fov*RAD/2)*Math.hypot(1,cam.aspect)),q=d/100*Math.sin(s);TILES.look({u:[p.x/d,p.y/d,p.z/d],l:t.level,wide:q<1?Math.asin(q)-s:Math.acos(Math.min(1,100/d))})};
+  const wipe=t.clearTiles;t.clearTiles=()=>{TILES.clear();wipe()};
   t.updatePov=cam=>{if(!cam?.isCamera)return;clearTimeout(later);const wait=(E.c.state===-1?125:250)-(performance.now()-last);wait<=0?now(cam):later=setTimeout(()=>now(cam),wait)};
   E.trim=()=>{if(t.children.length>MAX_TILES){E.g.globeTileEngineClearCache();now(E.g.camera())}}; // phones have little memory; what is in view comes straight back from the browser's cache
 }
@@ -352,7 +387,7 @@ function tile(E,alt){
   const near=Math.max(0,Math.min(1,(1.2-alt)/1));LOOK.uNear.value=near;LOOK.uGlow.value=1.3-.75*near;
   const on=navigator.onLine!==false,want=on?(E.night?NIGHT:DAY):null,look=E.night?1:0;if(E.on===on&&E.look===look)return;
   if(E.look!==look)E.g.globeTileEngineClearCache();E.on=on;E.look=look;sharpness(E);
-  E.g.globeTileEngineMaxLevel(MAX_LEVEL).globeTileEngineUrl(want?(x,y,l)=>want.url(x,y,l):null);E.onTiles?.(on)}
+  E.g.globeTileEngineMaxLevel(MAX_LEVEL).globeTileEngineUrl(want?(x,y,l)=>TILES.note(x,y,l,want.url(x,y,l)):null);E.onTiles?.(on)}
 function setSkin(E,night){
   if(E.night===night)return;E.night=night;clearInterval(E.wait);const s=SKINS[night?'night':'day'],m=E.g.globeMaterial();
   const glow=map=>{m.emissiveMap=map;m.emissive.set(map?'#ffffff':'#000000');m.emissiveIntensity=map?1.5:1;m.needsUpdate=true};
@@ -559,8 +594,10 @@ function earth(){
     // globe.gl sets its own speeds after every camera move, so ours are set right after it: 0.75 and 0.9 from afar, less up close, so the ground stays under the pointer
     const pace=()=>{const a=Math.max(.01,c.getDistance()/100-1);c.rotateSpeed=Math.min(.75,.15*a*(1+Math.min(1,a/1.6)));c.autoRotateSpeed=.8*Math.min(1,a/1.5);c.zoomSpeed=c.state>2?a/(1+a):.9*Math.min(1,Math.sqrt(a))}; // with two fingers (state above 2) the ground grows exactly as much as the fingers spread
     c.addEventListener('change',()=>{g.camera().lookAt(0,0,0);pace()});c.addEventListener('start',pace);pace(); // zooming to the pointer left the camera aimed beside the center for one frame, seen as a jiggle
-    worldReady.then(()=>WORLD&&g.pathsData(WORLD.borders.coordinates).polygonsData(WORLD.countries.filter(f=>f.properties.name!=='Antarctica').map(f=>({geometry:f.geometry,country:ATLAS[f.properties.name]||f.properties.name}))));
-    EARTH={el,g,c,data:new Map(),beacons:new Map(),size:{value:1},res:{value:{x:1,y:1}},wide:{value:1.4},px:{value:1},floor:{value:Math.log10(1.5e6)},eye:{value:{x:0,y:0,z:1}},reach:{value:-1},faint:{value:0},field:{uField:{value:null},uPast:{value:null},uMix:{value:1},uTop:{value:FIELD.top},uHeat:{value:0}}};setSkin(EARTH,false);
+    // borders come with the first view. The country shapes are only for shading, so they are made in small groups in quiet moments, or at once when shading needs them
+    let shapes=null,ready=0;const more=n=>{if(!WORLD||ready<0)return;shapes??=WORLD.countries.filter(f=>f.properties.name!=='Antarctica').map(f=>({geometry:f.geometry,country:ATLAS[f.properties.name]||f.properties.name}));ready=Math.min(shapes.length,ready+n);g.polygonsData(shapes.slice(0,ready));if(ready===shapes.length){ready=-1;EARTH.onLands?.()}},slowly=()=>{if(ready>=0)whenIdle(()=>{more(8);slowly()})};
+    worldReady.then(()=>{if(!WORLD)return;g.pathsData(WORLD.borders.coordinates);setTimeout(slowly,4000)});
+    EARTH={el,g,c,shapes:()=>more(1e3),data:new Map(),beacons:new Map(),size:{value:1},res:{value:{x:1,y:1}},wide:{value:1.4},px:{value:1},floor:{value:Math.log10(1.5e6)},eye:{value:{x:0,y:0,z:1}},reach:{value:-1},faint:{value:0},field:{uField:{value:null},uPast:{value:null},uMix:{value:1},uTop:{value:FIELD.top},uHeat:{value:0}}};setSkin(EARTH,false);
     setTimeout(()=>{const i=new Image();i.crossOrigin='anonymous';i.src=SKINS.night.img},3000); // so the first switch to Night is quick
   }catch(e){console.warn('3D globe unavailable, using the 2D globe.',e);EARTH=false}
   return EARTH;
@@ -846,7 +883,7 @@ function Globe({night,setNight,cities,codes,metric,scale,sel,pins,onSel,region,f
   const shade=()=>{let f=Math.round(Math.max(0,Math.min(1,(E.g.pointOfView().altitude-NEAR)/(MACRO-NEAR)))*12)/12,plainEarth=p.current.heat||p.current.codes.length===ICD.size,a=SKINS[E.night?'night':'day'].fill*(plainEarth?0:f);f=plainEarth?0:f; // the first view is the Earth itself; a chosen category or condition shades the countries
     st.fade=f;
     // once faded out, stop drawing the countries altogether (the border lines stay), so close views cost no more than before
-    const prep=()=>{E.g.scene().traverse(o=>{if(o.__globeObjType==='polygon'&&o.parent){E.lands=o.parent;o.traverse(x=>[x.material].flat().forEach(m=>{if(m)m.forceSinglePass=true}))}});if(E.lands)E.lands.visible=st.fade>0};prep();clearTimeout(E.later);E.later=setTimeout(prep,500);if(!f)return;
+    const prep=()=>{E.g.scene().traverse(o=>{if(o.__globeObjType==='polygon'&&o.parent){E.lands=o.parent;o.traverse(x=>[x.material].flat().forEach(m=>{if(m)m.forceSinglePass=true}))}});if(E.lands)E.lands.visible=st.fade>0};E.onLands=prep;if(f>0)E.shapes();prep();clearTimeout(E.later);E.later=setTimeout(prep,500);if(!f)return;
     E.g.polygonCapColor(d=>{const v=st.rates?.get(d.country);return v==null||a<.01?NONE:tint(p.current.scale.color(v),+a.toFixed(3))})};
   useEffect(()=>{if(!is3d)return;setSkin(E,night);
     if(st.rows){const [y,m]=[p.current.year,p.current.sim];shadeBy(y,m)}
@@ -1045,7 +1082,7 @@ function Side({onVisit,city,year,trendLabel,onShare,pins,onPin,onBrief,simOn,poo
     <div class="sheethead"><h3>${more?`All ${conds.length} conditions`:'Top five conditions'}</h3><span class="lab"><${Hint} k="rate">Per 100,000<//></span></div>
     <ul class="conds">${shown.map(x=>html`<li key=${x.icd10_code} class=${code===x.icd10_code?'on':''}><details><summary><span class="nm">${x.condition_name} <span class="cd">${x.icd10_code}</span>${more&&ICD.get(x.icd10_code).formal!==x.condition_name&&html`<small>${ICD.get(x.icd10_code).formal}</small>`}</span><span class="fig">${int(x.rate_per_100k)}</span><i style=${{width:Math.max(.5,x.rate_per_100k/peak*100)+'%'}}/></summary>
       <dl><div><dt>${ICD.get(x.icd10_code).yearly?'Cases a year':'Cases'}</dt><dd class="fig">${short(x.cases_total)}</dd></div><div><dt>Daily change</dt><dd class="fig">${signed(x.daily_change_pct)}</dd></div></dl><p class="mute small">${x.icd10_chapter}. ${x.source}.</p><button class="link" onClick=${()=>onCode(x.icd10_code)}>Map this condition</button></details></li>`)}</ul>
-    <p class="mute small lapse">These rows <${Hint} k="overlap">overlap<//>: one resident often has several, such as high blood pressure and heart disease. They add up to more than the residents affected.</p>
+    <p class="mute small lapse">The small codes are <${Hint} k="icd">ICD-10<//> labels. These rows <${Hint} k="overlap">overlap<//>: one resident often has several, such as high blood pressure and heart disease. They add up to more than the residents affected.</p>
     ${conds.length>5&&html`<button class="link more" id="all-conditions" aria-expanded=${more} onClick=${()=>setMore(!more)}>${more?'Show only the top five':`View all ${conds.length} clinical ICD-10 codes`}</button>`}
     <section class="versus" aria-label="Compared with the global median"><p class="lab"><${Hint} k="median">vs. Global Median<//></p><dl><div><dt><${Hint} k="burden">Overall disease burden<//></dt><dd>${far(st.pct)}</dd></div><div><dt>PM2.5</dt><dd>${st.airText}<small>${+city.pm25.toFixed(1)} vs. ${+st.air.toFixed(1)} µg/m³</small></dd></div></dl></section>
     <${F.Overlap} parts=${overlapOf(city)} place=${city.name}/>
@@ -1137,7 +1174,7 @@ function Table({list,codes,metric,label,pins,onPin,onExport,onOpen,onCode,nomatc
   const box=useRef(),pg=F.usePages(hits,()=>{const b=box.current?.getBoundingClientRect();if(b&&b.top<0)scrollTo({top:scrollY+b.top-170,behavior:'auto'})});
   const cols=[['rank','Rank'],['name','City & Country'],metric==='total'?['total',codes.length>1?'Residents Affected':'Estimated Cases',1]:['rate',codes.length>1?'Residents Affected / 100k':'Rate / 100k',1],['top','Leading Condition',0,'c-top'],['pm',html`Air Quality <span style=${{textTransform:'none'}}>PM2.5</span>`,1]];
   return html`<div class="view"><p class="intro" aria-live="polite">${int(list.length)} ${list.length===1?'city':'cities'} ranked by ${label.replace(/^All c/,'all c')}, highest first. Select a row to open that city, or a column title to sort by it.</p>
-    <div class="tablebox" ref=${box}>${hits.length?html`<table class="rank num"><thead><tr>${cols.map(([k,n,r,cl])=>html`<th key=${k} title=${k==='rate'?HELP[helpFor(k,codes)]:TH[k]} class=${[r?'r':'',cl||''].join(' ').trim()} aria-sort=${s.k===k?(s.d>0?'ascending':'descending'):undefined}><button onClick=${()=>setSort({k,d:s.k===k?-s.d:r?-1:1})}>${n}${s.k===k?(s.d>0?' ↑':' ↓'):''}</button></th>`)}</tr></thead>
+    <div class="tablebox" ref=${box}>${hits.length?html`<table class="rank num"><thead><tr>${cols.map(([k,n,r,cl])=>html`<th key=${k} title=${k==='rate'?HELP[helpFor(k,codes)][0]:TH[k]} class=${[r?'r':'',cl||''].join(' ').trim()} aria-sort=${s.k===k?(s.d>0?'ascending':'descending'):undefined}><button onClick=${()=>setSort({k,d:s.k===k?-s.d:r?-1:1})}>${n}${s.k===k?(s.d>0?' ↑':' ↓'):''}</button></th>`)}</tr></thead>
     <tbody>${pg.rows.map(r=>{const a=airOf(r.pm);return html`<tr key=${r.c.id} onClick=${()=>onOpen(r.c.id)}><td>${r.rank}</td><td><div class="pinrow"><${PinBtn} id=${r.c.id} name=${r.name} pins=${pins} onPin=${onPin}/><div><button class="nmb">${r.name}</button> <span class="mute small">${r.c.country}</span><div class="mute small also">${r.top}</div></div></div></td><td class="r"><b>${int(metric==='total'?r.total:r.rate)}</b></td><td class="c-top">${r.t&&html`<div class="cx"><span>${r.t.condition_name}</span><${Code} c=${r.t.icd10_code} onPick=${onCode} bare/></div>`}</td><td class="r">${+r.pm.toFixed(1)}<span class=${'aq'+(/a2|a3/.test(a[2])?' hot':'')}>${a[1]}</span></td></tr>`})}</tbody></table><${F.Pager} ...${pg}/>`:html`<${NoMatch} ...${nomatch}/>`}</div>
     ${hits.length>0&&html`<div class="acts"><span class="mute small">Want everything? Population, daily change and sources are in each city’s profile and in the download.</span><button class="btn" onClick=${()=>onExport('csv',hits.map(r=>r.c))}><${Icon} n="download"/>CSV</button><button class="btn" onClick=${()=>onExport('json',hits.map(r=>r.c))}><${Icon} n="download"/>JSON</button></div>`}</div>`;
 }
@@ -1153,9 +1190,9 @@ async function saveFile(filename,data,type){
 
 /* ---------- app ---------- */
 const S={lineOf,lineOfAll,YEARS,overlapOf,signed,inWords,axisWords,round2,low,City,rate,solo,Hint,Pick,kmBetween,times,html,R,Icon,Code,Empty,Keys,Tip,Badge,CATS,CAT,ICD,REGIONS,NOW,int,short,tick,show,sum,val,past,fold,when,axis,GRID,MUTE,topOf,standout,FIRST,SITE,Air,airOf,today,linkOf,slugsFor,copyText,median:{}};
-const F=makeFeatures(S);
+const Analysis=withCharts(Analytics,480),F=makeFeatures(S);for(const [k,h] of [['TrendBlock',300],['Overlap',260],['Compare',420]])F[k]=withCharts(F[k],h);
 /* the plain pages of the site, and the introduction written in index.html, which moves under the globe once the app has drawn */
-const PAGES=[['/guides.html','Guides'],['/about.html','About'],['/contact.html','Contact'],['/privacy.html','Privacy']];
+const PAGES=[['/guides.html','Guides'],['/glossary.html','Glossary'],['/about.html','About'],['/contact.html','Contact'],['/privacy.html','Privacy']];
 const INTRO=document.getElementById('about-monitor');
 function Intro(){const ref=useRef();useLayoutEffect(()=>{ref.current.append(INTRO);return()=>INTRO.remove()},[]);return html`<div ref=${ref}/>`}
 const VIEWS=[['globe','globe','Globe'],['analytics','chart','Analysis'],['rankings','list','Rankings']];
@@ -1264,7 +1301,7 @@ function App({boot}){
   const pickers=[html`<${Pick} key="category" id="category" label="Category" value=${cat} on=${cat!=='All'} options=${[{v:'All',t:'All Categories'},...SHELVES.flatMap(([g,ids])=>ids.map(id=>({v:id,t:CAT[id].name,c:id.replace('/',' / '),g})))]} onChange=${v=>{setCat(v);if(code&&v!=='All'&&ICD.get(code).category!==v)setCode('');if(qCodes)setQ('')}}/>`,
     html`<${Pick} key="icd-ref" id="icd-ref" label="Condition" value=${code} on=${!!code} title=${codeNote||"Choose a condition. Its ICD-10 medical code is shown beside it."} options=${icdOptions} onChange=${pickCode}/>`,
     html`<${Pick} key="region" id="region" label="Region" value=${region} on=${region!=='All'} options=${apart(plainList([['All','All Regions'],...REGIONS.map(x=>[x,x])]))} onChange=${v=>{setRegion(v);setSel(null)}}/>`,
-    html`<${Pick} key="metric" id="metric" label="Metric" value=${metric} title=${HELP[helpFor(metric,codes)]} options=${plainList([['rate','Rate per 100k','fair for any size'],['total','Total cases','favors big cities']])} onChange=${setMetric}/>`];
+    html`<${Pick} key="metric" id="metric" label="Metric" value=${metric} title=${HELP[helpFor(metric,codes)][0]} options=${plainList([['rate','Rate per 100k','fair for any size'],['total','Total cases','favors big cities']])} onChange=${setMetric}/>`];
   const count=(cat!=='All')+!!code+(region!=='All')+(metric==='total');
   const looks=html`<${Seg} id="view-mode" label="View mode" value=${webgl||map!=='heat'?map:'pins'} options=${[...(webgl?[['heat','3D Heatmap']]:[]),['pins',webgl?'3D Pins':'Globe'],['flat','Flat Map']]} onChange=${setMap}/>`;
   const filters=phone?html`<div class=${'fbar'+(view==='globe'?' over':'')+(view==='globe'&&city?' gone':'')} role="group" aria-label="Filters"><button class="btn" id="open-filters" aria-haspopup="dialog" aria-expanded=${panel==='filters'} onClick=${e=>{e.stopPropagation();setMenu(false);setPanel(panel==='filters'?null:'filters')}}><${Icon} n="sliders"/>Filters${count?` (${count})`:''}</button>
@@ -1297,7 +1334,7 @@ function App({boot}){
           ${item('tour','play','Take a 30-Second Tour','See where everything is',startTour)}
           ${item('about-open','list','Methodology & Privacy','Where the figures come from',()=>openAbout())}
           <div class="menulinks slim">${PAGES.map(([u,n])=>html`<a key=${u} role="menuitem" href=${u}>${n}</a>`)}</div>
-          <p>Last updated ${when(data.at)}</p></div>`}</div>${PAGES.map(([u,n])=>html`<a key=${u} class="wide" href=${u}>${n}</a>`)}</nav></header>
+          <p>Last updated ${when(data.at)}</p></div>`}</div>${PAGES.map(([u,n])=>html`<a key=${u} class=${n==='Privacy'?'wide roomy':'wide'} href=${u}>${n}</a>`)}</nav></header>
     ${filters}${strip&&html`<${Briefing} close=${hideNews}/>`}
     <main class=${view==='globe'?'':'page'}>
     ${view==='globe'?html`<div class="hero ${map==='flat'?'paper':''} ${city?'open':''} ${panel==='sim'?'left':''}">
@@ -1313,7 +1350,7 @@ function App({boot}){
         <dl class="kpis"><div><dt>Cities shown</dt><dd>${int(list.length)}<small>of ${int(all.length)}</small></dd></div><div><dt><${Hint} k="people">Residents covered<//></dt><dd>${short(pop)}</dd></div><div><dt><${Hint} k=${codes.length>1?"cases":"total"}>${codes.length>1?"Estimated residents affected":"Estimated cases"}<//></dt><dd>${short(cases)}</dd></div><div><dt><${Hint} k=${helpFor("rate",codes)}>Average rate per 100,000<//></dt><dd>${pop?int(cases/pop*1e5):'–'}<small>weighted</small></dd></div></dl>
         <${TopList} ...${{list,codes,metric,scale,label,pins,onPin}} onSel=${openCity}/></section>${INTRO&&html`<${Intro}/>`}`
     :html`${time}${code&&html`<p class="mute small codenote">${codeNote}</p>`}`}
-    ${view==='analytics'&&(!list.length?html`<div class="view"><${NoMatch} ...${nomatch}/></div>`:html`<${Analytics} ...${{all,list,regional,codes,cat,code,label,metric,trendLabel,region}} base=${regionBase} year=${yearD} onOpen=${openCity} onCode=${pickCode}/>`)}
+    ${view==='analytics'&&(!list.length?html`<div class="view"><${NoMatch} ...${nomatch}/></div>`:html`<${Analysis} ...${{all,list,regional,codes,cat,code,label,metric,trendLabel,region}} base=${regionBase} year=${yearD} onOpen=${openCity} onCode=${pickCode}/>`)}
     ${view==='rankings'&&html`<${Table} ...${{list,codes,metric,label,nomatch,pins,onPin}} onExport=${exportList} onOpen=${openCity} onCode=${pickCode}/>`}</main>
     ${sheet}
     ${panel==='sim'&&html`<${F.Slide} id="sim-panel" side="left" title="What-If Simulator" about="Imagine a health program and see how many cases it might prevent." close=${()=>setPanel(null)}>${tabs}<${F.Simulator} ...${{sim,setSim,label}} on=${simOn} setOn=${setSimOn} cases=${before} preview=${s=>brush.current?.(yearD,s)} count=${list.length}/><//>`}

@@ -196,8 +196,9 @@ input[type=range]::-webkit-slider-thumb{width:13px;height:24px;margin-top:-11px}
 @media(prefers-reduced-motion:reduce){.beacon.chosen i{opacity:.7;transform:scale(1.45)}*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ---------- plain-English help ---------- */
-.hint{display:inline;padding:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;text-align:inherit;text-decoration:underline dotted;text-decoration-color:var(--mute);text-underline-offset:4px;cursor:help}.hint:hover{color:var(--ink)}
-.hintbox{position:fixed;z-index:60;padding:10px 12px;pointer-events:none;background:#fff;border:1px solid var(--rule);border-radius:var(--r-card);font:400 13px/1.5 var(--sans);color:var(--ink)}
+.hint{display:inline;padding:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;text-align:inherit;border:0;border-bottom:1px dotted #94a3b8;cursor:help}.hint:hover{color:var(--ink);border-bottom-color:#475569}
+.hintbox{position:fixed;z-index:60;padding:8px 11px;background:#fff;border:1px solid var(--rule);border-radius:2px;font:400 13px/1.45 var(--sans);color:var(--ink);text-align:left}.hintbox::before{content:'';position:absolute;inset:-8px 0;z-index:-1}.hintbox a{color:var(--accent);font-weight:500;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+a.term{color:inherit!important;text-decoration:none!important;border-bottom:1px dotted #94a3b8;cursor:help}a.term:hover{color:var(--accent)!important}.chartwait{display:grid;place-items:center;text-align:center}
 .opt small,.pick small{margin-left:6px}.opt small{margin-left:auto;padding-left:20px}
 .welcome{position:absolute;z-index:3;top:var(--side);left:312px;right:var(--side);margin:0 auto;width:fit-content;display:flex;align-items:center;gap:10px;padding:4px 6px 4px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card);font-size:14px;line-height:1.45}.welcome .link{display:inline;min-height:0;color:var(--accent)}.welcome .icon{flex:none}
 .nomatch{justify-items:center;text-align:center;padding:48px 16px}.nomatch p{max-width:44ch}.nomatch .btn{margin-top:10px}.nomatch h3{overflow-wrap:anywhere}
@@ -381,4 +382,7 @@ body.ad-on:not([style*='--ad']){--tab:0px}.adlabel{left:10px;top:3px;bottom:auto
 @media(max-width:349.98px){.top:not(.flat) .brand h1{font-size:14px;line-height:16px;height:48px;white-space:normal}.top:not(.flat) .brand{padding-right:136px}}
 /* a finger leaves a stuck "hover" behind, which looks like a flicker, so lists only react to a pointer that can really hover */
 @media(hover:none){.pick:hover{background:#fff;border-color:var(--rule)}.menu button:hover,.menu .card:hover,.sugg button:hover,.btn:hover:not(:disabled):not(.main){background:#fff}.seg button:hover{background:none}.seg [aria-pressed=true]:hover,.menuviews [aria-current]:hover{background:#eff6ff!important}}
-
+/* ---------- glossary ---------- */
+.gloss section{scroll-margin-top:80px}.gloss section+section{margin-top:44px;padding-top:36px}.gloss section h2{margin-top:0;font-size:28px}.gloss .short{margin-top:10px;font:400 20px/1.5 var(--serif);color:var(--ink)}.gloss .here{margin-top:18px;padding:14px 16px;border-left:3px solid var(--accent);background:#fff}.gloss .here b{display:block;margin-bottom:2px;font-size:14px}
+@media(min-width:1240.02px) and (max-width:1420px){.top:not(.flat) .roomy{display:none}}
+@media(max-width:820px){.gloss section{scroll-margin-top:112px}.gloss section h2{font-size:24px}.gloss .short{font-size:18px}.hintbox a{display:inline-block;padding:6px 0}}
