@@ -3,12 +3,13 @@
    after the page, stays while visitors move between tabs and pages, and stays away for the rest of the visit once they press the x.
    Until a real ad fills it, visitors see the "Support & Sponsor" line.
 
-   To fill it with an AdSense unit, put the unit's number in SLOT.
+   To fill it with an AdSense unit, put the unit's number (data-ad-slot, 10 digits) in SLOT. The ad is then asked for as soon as the bar
+   has come in. Without a number there is nothing to ask for: Google would answer every request with an error in the console.
    READ FIRST: AdSense does not allow a 728x90 unit in a bar that stays on screen, nor any such bar on phones
    (https://support.google.com/adsense/answer/10734935). Fill this in only if Google has approved it for you. Otherwise leave it empty
    and use Google's own anchor ads (AdSense > Auto ads > Anchor ads). For another network or a direct sponsor, put their code in AD. */
 (() => {
-  const CLIENT = 'ca-pub-5186777704540226', SLOT = '', DELAY = 1200, KEY = 'ghm_ad_closed';
+  const CLIENT = 'ca-pub-4642139946345432', SLOT = '', DELAY = 1200, KEY = 'ghm_ad_closed';
   const AD = `<ins class="adsbygoogle" data-ad-client="${CLIENT}" data-ad-slot="${SLOT}"></ins>`;
   const body = document.body, bar = document.createElement('aside');
   let closed = false, ready = false, anchor = false;
