@@ -97,6 +97,8 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  // files for search engines and ad networks always come straight from the server, never from a saved copy
+  if (url.pathname === '/ads.txt' || url.pathname === '/robots.txt' || url.pathname === '/sitemap.xml') return;
   if (url.origin === self.location.origin) event.respondWith(SAVED.includes(url.pathname) ? savedFirst(event, url.pathname) : networkFirst(event));
   else if (LIB_HOSTS.includes(url.hostname)) event.respondWith(cacheFirst(event));
   // anything else goes straight to the network
